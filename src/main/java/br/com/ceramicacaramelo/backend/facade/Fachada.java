@@ -1,0 +1,102 @@
+package br.com.ceramicacaramelo.backend.facade;
+
+import br.com.ceramicacaramelo.backend.dao.ClienteDAO;
+import br.com.ceramicacaramelo.backend.dao.IDAO;
+import br.com.ceramicacaramelo.backend.domain.Cliente;
+import br.com.ceramicacaramelo.backend.domain.EntidadeDominio;
+import br.com.ceramicacaramelo.backend.dto.PageDTO;
+import br.com.ceramicacaramelo.backend.strategy.IStrategy;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import jakarta.transaction.Transactional;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+@Service
+@Transactional
+public class Fachada implements IFacade {
+
+    private Map<String, IDAO> daos;
+    private Map<String, Map<String, List<IStrategy>>> rns;
+
+    @Autowired
+    public Fachada(ClienteDAO clienteDAO) {
+        daos = new HashMap<>();
+        daos.put(Cliente.class.getName(), clienteDAO);
+
+        rns = new HashMap<>();
+
+        // Regras de Negócio para Cliente (Atualmente sem regras específicas instanciadas)
+        List<IStrategy> rnsSalvarCliente = new ArrayList<>();
+        List<IStrategy> rnsAlterarCliente = new ArrayList<>();
+        List<IStrategy> rnsExcluirCliente = new ArrayList<>();
+
+        Map<String, List<IStrategy>> rnsCliente = new HashMap<>();
+        rnsCliente.put("SALVAR", rnsSalvarCliente);
+        rnsCliente.put("ALTERAR", rnsAlterarCliente);
+        rnsCliente.put("EXCLUIR", rnsExcluirCliente);
+        rnsCliente.put("CONSULTAR", new ArrayList<>());
+
+        rns.put(Cliente.class.getName(), rnsCliente);
+    }
+
+    @Override
+    public String salvar(EntidadeDominio entidade) {
+        return executarRegras(entidade, "SALVAR");
+    }
+
+    @Override
+    public String alterar(EntidadeDominio entidade) {
+        return executarRegras(entidade, "ALTERAR");
+    }
+
+    @Override
+    public String deletar(EntidadeDominio entidade) {
+        return executarRegras(entidade, "EXCLUIR");
+    }
+
+    @Override
+    public List<EntidadeDominio> consultar(EntidadeDominio entidade) {
+        String nomeClasse = entidade.getClass().getName();
+        return daos.get(nomeClasse).consultar(entidade);
+    }
+
+    @Override
+    public PageDTO<EntidadeDominio> consultarPaginado(EntidadeDominio entidade, int page, int size) {
+        String nomeClasse = entidade.getClass().getName();
+        return daos.get(nomeClasse).consultarPaginado(entidade, page, size);
+    }
+
+    private String executarRegras(EntidadeDominio entidade, String operacao) {
+        String nomeClasse = entidade.getClass().getName();
+        StringBuilder mensagensErro = new StringBuilder();
+
+        Map<String, List<IStrategy>> regrasClasse = rns.get(nomeClasse);
+        if (regrasClasse != null) {
+            List<IStrategy> regras = regrasClasse.get(operacao);
+            if (regras != null) {
+                for (IStrategy regra : regras) {
+                    String erro = regra.processar(entidade);
+                    if (erro != null) {
+                        mensagensErro.append(erro).append("\n");
+                    }
+                }
+            }
+        }
+
+        if (mensagensErro.length() > 0) {
+            return mensagensErro.toString();
+        }
+
+        IDAO dao = daos.get(nomeClasse);
+        if (dao != null) {
+            if (operacao.equals("SALVAR")) dao.salvar(entidade);
+            else if (operacao.equals("ALTERAR")) dao.alterar(entidade);
+            else if (operacao.equals("EXCLUIR")) dao.deletar(entidade);
+        }
+        return null;
+    }
+}
