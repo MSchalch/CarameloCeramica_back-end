@@ -23,16 +23,29 @@ public class Fachada implements IFacade {
     private Map<String, Map<String, List<IStrategy>>> rns;
 
     @Autowired
-    public Fachada(ClienteDAO clienteDAO) {
+    public Fachada(ClienteDAO clienteDAO, jakarta.persistence.EntityManager entityManager) {
         daos = new HashMap<>();
         daos.put(Cliente.class.getName(), clienteDAO);
 
         rns = new HashMap<>();
 
-        // Regras de Negócio para Cliente (Atualmente sem regras específicas instanciadas)
+        // Regras de Negócio para Cliente
         List<IStrategy> rnsSalvarCliente = new ArrayList<>();
+        rnsSalvarCliente.add(new br.com.ceramicacaramelo.backend.strategy.ValidarDadosObrigatoriosClienteStrategy());
+        rnsSalvarCliente.add(new br.com.ceramicacaramelo.backend.strategy.ValidarCpfUnicoStrategy(entityManager));
+        rnsSalvarCliente.add(new br.com.ceramicacaramelo.backend.strategy.ValidarEmailUnicoStrategy(entityManager));
+        rnsSalvarCliente.add(new br.com.ceramicacaramelo.backend.strategy.GerarCodigoClienteStrategy());
+        rnsSalvarCliente.add(new br.com.ceramicacaramelo.backend.strategy.CriptografarSenhaClienteStrategy());
+
         List<IStrategy> rnsAlterarCliente = new ArrayList<>();
+        rnsAlterarCliente.add(new br.com.ceramicacaramelo.backend.strategy.ValidarExistenciaClienteStrategy(entityManager));
+        rnsAlterarCliente.add(new br.com.ceramicacaramelo.backend.strategy.ValidarDadosObrigatoriosClienteStrategy());
+        rnsAlterarCliente.add(new br.com.ceramicacaramelo.backend.strategy.ValidarCpfUnicoStrategy(entityManager));
+        rnsAlterarCliente.add(new br.com.ceramicacaramelo.backend.strategy.ValidarEmailUnicoStrategy(entityManager));
+        rnsAlterarCliente.add(new br.com.ceramicacaramelo.backend.strategy.CriptografarSenhaClienteStrategy());
+
         List<IStrategy> rnsExcluirCliente = new ArrayList<>();
+        rnsExcluirCliente.add(new br.com.ceramicacaramelo.backend.strategy.ValidarExistenciaClienteStrategy(entityManager));
 
         Map<String, List<IStrategy>> rnsCliente = new HashMap<>();
         rnsCliente.put("SALVAR", rnsSalvarCliente);
