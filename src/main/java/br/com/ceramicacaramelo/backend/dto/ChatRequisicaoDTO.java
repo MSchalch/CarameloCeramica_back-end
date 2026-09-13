@@ -14,5 +14,6 @@ import java.util.List;
 @AllArgsConstructor
 public class ChatRequisicaoDTO {
     private String mensagem;
+    private Long clienteId;
     private List<ChatMensagemDTO> historico = new ArrayList<>();
 }

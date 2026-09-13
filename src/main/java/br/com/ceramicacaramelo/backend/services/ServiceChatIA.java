@@ -47,10 +47,23 @@ public class ServiceChatIA {
             return new ChatRespostaDTO("Olá! Nosso ateliê está no momento sem peças disponíveis em estoque para pronta entrega. Volte em breve para novas coleções artesanais!", Collections.emptyList());
         }
 
+        // Buscar histórico de compras passadas do cliente (se clienteId estiver presente)
+        List<Peca> pecasCompradas = new ArrayList<>();
+        if (requisicao.getClienteId() != null) {
+            try {
+                pecasCompradas = em.createQuery(
+                        "SELECT DISTINCT ip.peca FROM ItemPedido ip WHERE ip.pedido.cliente.id = :cid AND ip.pedido.status <> 'CANCELADO'", Peca.class)
+                        .setParameter("cid", requisicao.getClienteId())
+                        .getResultList();
+            } catch (Exception e) {
+                System.err.println("Aviso: Não foi possível carregar histórico de compras do cliente: " + e.getMessage());
+            }
+        }
+
         String apiKey = System.getenv("OPENAI_API_KEY");
         if (apiKey != null && !apiKey.trim().isEmpty()) {
             try {
-                ChatRespostaDTO respostaOpenAI = chamarOpenAI(apiKey, msgUsuario, requisicao.getHistorico(), pecasDisponiveis);
+                ChatRespostaDTO respostaOpenAI = chamarOpenAI(apiKey, msgUsuario, requisicao.getHistorico(), pecasDisponiveis, pecasCompradas);
                 if (respostaOpenAI != null) {
                     return respostaOpenAI;
                 }
@@ -59,11 +72,11 @@ public class ServiceChatIA {
             }
         }
 
-        // Fallback Inteligente baseado em NLP e regras semânticas
-        return processarFallbackSemantico(msgUsuario, pecasDisponiveis);
+        // Fallback Inteligente baseado em NLP e regras semânticas (com suporte a compras passadas)
+        return processarFallbackSemantico(msgUsuario, pecasDisponiveis, pecasCompradas);
     }
 
-    private ChatRespostaDTO chamarOpenAI(String apiKey, String mensagem, List<ChatMensagemDTO> historico, List<Peca> catalogo) throws Exception {
+    private ChatRespostaDTO chamarOpenAI(String apiKey, String mensagem, List<ChatMensagemDTO> historico, List<Peca> catalogo, List<Peca> pecasCompradas) throws Exception {
         // Montar resumo do catálogo para o prompt
         StringBuilder catalogoPrompt = new StringBuilder();
         for (Peca p : catalogo) {
@@ -76,16 +89,30 @@ public class ServiceChatIA {
             ));
         }
 
+        StringBuilder historicoComprasPrompt = new StringBuilder();
+        if (!pecasCompradas.isEmpty()) {
+            historicoComprasPrompt.append("\nHistórico de Peças que este Cliente Já Comprou no nosso ateliê:\n");
+            for (Peca p : pecasCompradas) {
+                historicoComprasPrompt.append(String.format("- '%s' (Categoria: %s, Argila: %s, Esmalte: %s)\n",
+                        p.getNome(), p.getCategoria(), p.getTipoArgila(), p.getTipoEsmalte()));
+            }
+            historicoComprasPrompt.append("\nInstrução Especial de Recomendação por Compras Passadas:\n" +
+                    "Se o cliente perguntar o que combina com suas peças, ou pedir sugestões personalizadas para expandir sua mesa/coleção, " +
+                    "sugira produtos complementares do catálogo que harmonizem em argila, acabamento ou função com o que ele já comprou " +
+                    "(evite sugerir a exata mesma peça a não ser que faça sentido como jogo). " +
+                    "Mencione com gentileza e carinho as peças que ele já tem em casa!\n");
+        }
+
         String systemPrompt = "Você é o Caramelo Bot, consultor e especialista apaixonado por cerâmica artesanal brasileira da loja 'Caramelo Cerâmicas'.\n" +
                 "Seu tom é caloroso, refinado, atencioso e prestativo.\n" +
                 "Objetivo: Ajudar o cliente respondendo dúvidas e recomendando de 1 a 3 peças reais do nosso catálogo oficial que melhor atendem ao que ele procura.\n" +
                 "Regras obrigatórias:\n" +
                 "1. Fale sempre em Português do Brasil de forma empática e natural.\n" +
-                "2. Ao recomendar peças, explique brevemente por que cada uma combina com o estilo ou necessidade do cliente.\n" +
+                "2. Ao recomendar peças, explique brevemente por que cada uma combina com o estilo, necessidade ou compras passadas do cliente.\n" +
                 "3. Ao final da sua mensagem, inclua obrigatoriamente uma linha com os IDs recomendados no seguinte formato exato:\n" +
                 "RECOMENDACOES_IDS:[id1, id2]\n" +
                 "Exemplo: RECOMENDACOES_IDS:[1, 2]. Se for apenas um 'olá' ou dúvida genérica sem recomendação, coloque: RECOMENDACOES_IDS:[]\n\n" +
-                "Catálogo de Peças Atuais:\n" + catalogoPrompt;
+                "Catálogo de Peças Atuais:\n" + catalogoPrompt + "\n" + historicoComprasPrompt;
 
         List<Map<String, String>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", systemPrompt));
@@ -150,10 +177,56 @@ public class ServiceChatIA {
         return null;
     }
 
-    private ChatRespostaDTO processarFallbackSemantico(String mensagem, List<Peca> catalogo) {
+    private ChatRespostaDTO processarFallbackSemantico(String mensagem, List<Peca> catalogo, List<Peca> pecasCompradas) {
         String msgLower = mensagem.toLowerCase();
 
-        // Mapeamento de termos para encontrar produtos
+        // 1. Caso o cliente peça algo baseado nas compras passadas
+        boolean querCombinacaoPassada = msgLower.contains("compr") || msgLower.contains("passad") ||
+                msgLower.contains("combina com") || msgLower.contains("colecao") || msgLower.contains("coleção") ||
+                msgLower.contains("anterior") || msgLower.contains("ja tenho") || msgLower.contains("já tenho");
+
+        if (querCombinacaoPassada && !pecasCompradas.isEmpty()) {
+            Set<Long> idsComprados = pecasCompradas.stream().map(Peca::getId).collect(Collectors.toSet());
+            Set<String> argilasCompradas = pecasCompradas.stream()
+                    .map(p -> p.getTipoArgila() != null ? p.getTipoArgila().toLowerCase() : "")
+                    .collect(Collectors.toSet());
+
+            // Buscar peças do catálogo que harmonizem (mesma argila ou categorias diferentes)
+            List<Peca> complementares = catalogo.stream()
+                    .filter(p -> !idsComprados.contains(p.getId()))
+                    .filter(p -> {
+                        String argila = p.getTipoArgila() != null ? p.getTipoArgila().toLowerCase() : "";
+                        return argilasCompradas.contains(argila);
+                    })
+                    .limit(3)
+                    .collect(Collectors.toList());
+
+            if (complementares.isEmpty()) {
+                complementares = catalogo.stream()
+                        .filter(p -> !idsComprados.contains(p.getId()))
+                        .limit(2)
+                        .collect(Collectors.toList());
+            }
+
+            String nomesPassados = pecasCompradas.stream().map(Peca::getNome).collect(Collectors.joining(", "));
+            StringBuilder resp = new StringBuilder();
+            resp.append(String.format("Que ótimo rever você por aqui! Vi no seu histórico que você já possui a peça **%s** da nossa coleção.\n\n", nomesPassados));
+            resp.append("Para harmonizar perfeitamente com o estilo e os tons das peças que você já tem em casa, separei estas sugestões complementares:\n\n");
+
+            for (Peca p : complementares) {
+                resp.append(String.format("• **%s** (%s): Modelada em %s, criando uma combinação sofisticada e acolhedora na mesa posta.\n",
+                        p.getNome(), p.getCategoria(), p.getTipoArgila()));
+            }
+            resp.append("\nVeja os detalhes das peças logo abaixo:");
+
+            List<PecaRecomendadaDTO> dtos = complementares.stream()
+                    .map(this::converterParaDTO)
+                    .collect(Collectors.toList());
+
+            return new ChatRespostaDTO(resp.toString(), dtos);
+        }
+
+        // 2. Busca por afinidade semântica geral
         List<Peca> selecionadas = catalogo.stream()
                 .filter(p -> {
                     String nome = (p.getNome() != null ? p.getNome() : "").toLowerCase();
