@@ -23,9 +23,10 @@ public class Fachada implements IFacade {
     private Map<String, Map<String, List<IStrategy>>> rns;
 
     @Autowired
-    public Fachada(ClienteDAO clienteDAO, jakarta.persistence.EntityManager entityManager) {
+    public Fachada(ClienteDAO clienteDAO, br.com.ceramicacaramelo.backend.dao.PecaDAO pecaDAO, jakarta.persistence.EntityManager entityManager) {
         daos = new HashMap<>();
         daos.put(Cliente.class.getName(), clienteDAO);
+        daos.put(br.com.ceramicacaramelo.backend.domain.Peca.class.getName(), pecaDAO);
 
         rns = new HashMap<>();
 
@@ -54,6 +55,28 @@ public class Fachada implements IFacade {
         rnsCliente.put("CONSULTAR", new ArrayList<>());
 
         rns.put(Cliente.class.getName(), rnsCliente);
+
+        // Regras de Negócio para Peças de Cerâmica
+        List<IStrategy> rnsSalvarPeca = new ArrayList<>();
+        rnsSalvarPeca.add(new br.com.ceramicacaramelo.backend.strategy.ValidarDadosObrigatoriosPecaStrategy());
+        rnsSalvarPeca.add(new br.com.ceramicacaramelo.backend.strategy.GerarSkuPecaStrategy());
+        rnsSalvarPeca.add(new br.com.ceramicacaramelo.backend.strategy.CalcularPrecoVendaPecaStrategy());
+
+        List<IStrategy> rnsAlterarPeca = new ArrayList<>();
+        rnsAlterarPeca.add(new br.com.ceramicacaramelo.backend.strategy.ValidarExistenciaPecaStrategy(entityManager));
+        rnsAlterarPeca.add(new br.com.ceramicacaramelo.backend.strategy.ValidarDadosObrigatoriosPecaStrategy());
+        rnsAlterarPeca.add(new br.com.ceramicacaramelo.backend.strategy.CalcularPrecoVendaPecaStrategy());
+
+        List<IStrategy> rnsExcluirPeca = new ArrayList<>();
+        rnsExcluirPeca.add(new br.com.ceramicacaramelo.backend.strategy.ValidarExistenciaPecaStrategy(entityManager));
+
+        Map<String, List<IStrategy>> rnsPeca = new HashMap<>();
+        rnsPeca.put("SALVAR", rnsSalvarPeca);
+        rnsPeca.put("ALTERAR", rnsAlterarPeca);
+        rnsPeca.put("EXCLUIR", rnsExcluirPeca);
+        rnsPeca.put("CONSULTAR", new ArrayList<>());
+
+        rns.put(br.com.ceramicacaramelo.backend.domain.Peca.class.getName(), rnsPeca);
     }
 
     @Override
