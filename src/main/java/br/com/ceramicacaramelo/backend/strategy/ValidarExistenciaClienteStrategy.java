@@ -34,6 +34,21 @@ public class ValidarExistenciaClienteStrategy implements IStrategy {
             if (cliente.getSenha() == null || cliente.getSenha().trim().isEmpty()) {
                 cliente.setSenha(existente.getSenha());
             }
+            // Preservar endereços se não vieram na requisição
+            if (cliente.getEnderecos() == null || cliente.getEnderecos().isEmpty()) {
+                cliente.setEnderecos(existente.getEnderecos());
+            }
+            // Preservar cartões se não vieram na requisição
+            if (cliente.getCartoes() == null || cliente.getCartoes().isEmpty()) {
+                cliente.setCartoes(existente.getCartoes());
+            }
+            // Preservar ranking e status se vierem nulos
+            if (cliente.getRanking() == null) {
+                cliente.setRanking(existente.getRanking());
+            }
+            if (cliente.getAtivo() == null) {
+                cliente.setAtivo(existente.getAtivo());
+            }
         }
         return null;
     }

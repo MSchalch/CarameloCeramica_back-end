@@ -16,15 +16,16 @@ public class ValidarDadosObrigatoriosClienteStrategy implements IStrategy {
             if (cliente.getEmail() == null || cliente.getEmail().trim().isEmpty()) {
                 return "O e-mail do cliente é obrigatório.";
             }
-            if (cliente.getSenha() == null || cliente.getSenha().trim().isEmpty()) {
+            // Na alteração (id != null), a senha pode vir vazia se o usuário não quiser alterar
+            if (cliente.getId() == null && (cliente.getSenha() == null || cliente.getSenha().trim().isEmpty())) {
                 return "A senha do cliente é obrigatória.";
             }
             if (cliente.getDataNascimento() == null) {
                 return "A data de nascimento é obrigatória.";
             }
-            // A regra RN0026 fala sobre endereço, mas como ele pode vir como lista, validamos se há ao menos 1
-            if (cliente.getEnderecos() == null || cliente.getEnderecos().isEmpty()) {
-                return "Pelo menos um endereço deve ser fornecido.";
+            // A regra RN0026 fala sobre endereço, mas como ele pode vir como lista, validamos se há ao menos 1 no cadastro
+            if (cliente.getId() == null && (cliente.getEnderecos() == null || cliente.getEnderecos().isEmpty())) {
+                return "Pelo menos um endereço deve ser fornecido no cadastro inicial.";
             }
         }
         return null;

@@ -47,6 +47,7 @@ public class Endereco extends EntidadeDominio {
     @Column(name = "tipo_endereco", nullable = false)
     private TipoEndereco tipoEndereco;
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "cliente_id", nullable = false)
     private Cliente cliente;

@@ -52,4 +52,15 @@ public class CtrlCliente {
         }
         return ResponseEntity.ok(fachada.consultarPaginado(clienteFiltro, page, size));
     }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<?> buscarPorId(@PathVariable Long id) {
+        Cliente cliente = new Cliente();
+        cliente.setId(id);
+        java.util.List<?> resultados = fachada.consultar(cliente);
+        if (resultados != null && !resultados.isEmpty()) {
+            return ResponseEntity.ok(resultados.get(0));
+        }
+        return ResponseEntity.notFound().build();
+    }
 }

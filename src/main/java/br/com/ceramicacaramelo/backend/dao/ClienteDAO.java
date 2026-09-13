@@ -20,15 +20,27 @@ public class ClienteDAO implements IDAO {
 
     @Override
     public void salvar(EntidadeDominio entidade) {
-        if (entidade instanceof Cliente) {
-            entityManager.persist(entidade);
+        if (entidade instanceof Cliente cliente) {
+            if (cliente.getEnderecos() != null) {
+                cliente.getEnderecos().forEach(e -> e.setCliente(cliente));
+            }
+            if (cliente.getCartoes() != null) {
+                cliente.getCartoes().forEach(c -> c.setCliente(cliente));
+            }
+            entityManager.persist(cliente);
         }
     }
 
     @Override
     public void alterar(EntidadeDominio entidade) {
-        if (entidade instanceof Cliente) {
-            entityManager.merge(entidade);
+        if (entidade instanceof Cliente cliente) {
+            if (cliente.getEnderecos() != null) {
+                cliente.getEnderecos().forEach(e -> e.setCliente(cliente));
+            }
+            if (cliente.getCartoes() != null) {
+                cliente.getCartoes().forEach(c -> c.setCliente(cliente));
+            }
+            entityManager.merge(cliente);
         }
     }
 
@@ -46,6 +58,14 @@ public class ClienteDAO implements IDAO {
     @SuppressWarnings("unchecked")
     public List<EntidadeDominio> consultar(EntidadeDominio entidade) {
         if (entidade instanceof Cliente clienteFiltro) {
+            if (clienteFiltro.getId() != null) {
+                Cliente encontrado = entityManager.find(Cliente.class, clienteFiltro.getId());
+                if (encontrado != null) {
+                    return (List<EntidadeDominio>) (List<?>) List.of(encontrado);
+                }
+                return List.of();
+            }
+
             StringBuilder jpql = new StringBuilder("SELECT c FROM Cliente c WHERE 1=1 ");
             
             if (clienteFiltro.getNome() != null && !clienteFiltro.getNome().trim().isEmpty()) {

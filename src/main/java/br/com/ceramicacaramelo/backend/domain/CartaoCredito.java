@@ -29,6 +29,7 @@ public class CartaoCredito extends EntidadeDominio {
     @Column(nullable = false)
     private Boolean preferencial = false;
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "cliente_id", nullable = false)
     private Cliente cliente;

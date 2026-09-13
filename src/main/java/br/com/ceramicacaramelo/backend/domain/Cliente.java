@@ -54,13 +54,27 @@ public class Cliente extends EntidadeDominio {
     @OneToMany(mappedBy = "cliente", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<CartaoCredito> cartoes = new ArrayList<>();
 
+    public void setEnderecos(List<Endereco> enderecos) {
+        this.enderecos.clear();
+        if (enderecos != null) {
+            enderecos.forEach(this::addEndereco);
+        }
+    }
+
     public void addEndereco(Endereco endereco) {
-        enderecos.add(endereco);
+        this.enderecos.add(endereco);
         endereco.setCliente(this);
     }
 
+    public void setCartoes(List<CartaoCredito> cartoes) {
+        this.cartoes.clear();
+        if (cartoes != null) {
+            cartoes.forEach(this::addCartao);
+        }
+    }
+
     public void addCartao(CartaoCredito cartao) {
-        cartoes.add(cartao);
+        this.cartoes.add(cartao);
         cartao.setCliente(this);
     }
 }

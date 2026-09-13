@@ -3,9 +3,9 @@ spring:
     name: CeramicaCaramelo
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/ceramica_caramelo
-    username: postgres
-    password: postgres
+    url: jdbc:postgresql://${DB_HOST:localhost}:5432/ceramica_caramelo
+    username: ${DB_USER:postgres}
+    password: ${DB_PASSWORD:postgres}
     driver-class-name: org.postgresql.Driver
 
   jpa:

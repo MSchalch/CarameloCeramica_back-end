@@ -13,6 +13,12 @@ public class GerarCodigoClienteStrategy implements IStrategy {
                 String codigoUnico = "CLI-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
                 cliente.setCodigoCliente(codigoUnico);
             }
+            if (cliente.getRanking() == null) {
+                cliente.setRanking(0);
+            }
+            if (cliente.getAtivo() == null) {
+                cliente.setAtivo(true);
+            }
         }
         return null;
     }
