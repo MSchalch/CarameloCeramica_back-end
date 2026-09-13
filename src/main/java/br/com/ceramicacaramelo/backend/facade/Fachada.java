@@ -23,10 +23,16 @@ public class Fachada implements IFacade {
     private Map<String, Map<String, List<IStrategy>>> rns;
 
     @Autowired
-    public Fachada(ClienteDAO clienteDAO, br.com.ceramicacaramelo.backend.dao.PecaDAO pecaDAO, jakarta.persistence.EntityManager entityManager) {
+    public Fachada(ClienteDAO clienteDAO,
+                   br.com.ceramicacaramelo.backend.dao.PecaDAO pecaDAO,
+                   br.com.ceramicacaramelo.backend.dao.PedidoDAO pedidoDAO,
+                   br.com.ceramicacaramelo.backend.dao.CupomDAO cupomDAO,
+                   jakarta.persistence.EntityManager entityManager) {
         daos = new HashMap<>();
         daos.put(Cliente.class.getName(), clienteDAO);
         daos.put(br.com.ceramicacaramelo.backend.domain.Peca.class.getName(), pecaDAO);
+        daos.put(br.com.ceramicacaramelo.backend.domain.Pedido.class.getName(), pedidoDAO);
+        daos.put(br.com.ceramicacaramelo.backend.domain.Cupom.class.getName(), cupomDAO);
 
         rns = new HashMap<>();
 
@@ -77,6 +83,29 @@ public class Fachada implements IFacade {
         rnsPeca.put("CONSULTAR", new ArrayList<>());
 
         rns.put(br.com.ceramicacaramelo.backend.domain.Peca.class.getName(), rnsPeca);
+
+        // Regras de Negócio para Pedidos e Estoque
+        List<IStrategy> rnsSalvarPedido = new ArrayList<>();
+        rnsSalvarPedido.add(new br.com.ceramicacaramelo.backend.strategy.ValidarEstoquePedidoStrategy(entityManager));
+        rnsSalvarPedido.add(new br.com.ceramicacaramelo.backend.strategy.ProcessarPagamentoPedidoStrategy(entityManager));
+        rnsSalvarPedido.add(new br.com.ceramicacaramelo.backend.strategy.BaixarEstoquePedidoStrategy(entityManager));
+
+        Map<String, List<IStrategy>> rnsPedido = new HashMap<>();
+        rnsPedido.put("SALVAR", rnsSalvarPedido);
+        rnsPedido.put("ALTERAR", new ArrayList<>());
+        rnsPedido.put("EXCLUIR", new ArrayList<>());
+        rnsPedido.put("CONSULTAR", new ArrayList<>());
+
+        rns.put(br.com.ceramicacaramelo.backend.domain.Pedido.class.getName(), rnsPedido);
+
+        // Cupons
+        Map<String, List<IStrategy>> rnsCupom = new HashMap<>();
+        rnsCupom.put("SALVAR", new ArrayList<>());
+        rnsCupom.put("ALTERAR", new ArrayList<>());
+        rnsCupom.put("EXCLUIR", new ArrayList<>());
+        rnsCupom.put("CONSULTAR", new ArrayList<>());
+
+        rns.put(br.com.ceramicacaramelo.backend.domain.Cupom.class.getName(), rnsCupom);
     }
 
     @Override
