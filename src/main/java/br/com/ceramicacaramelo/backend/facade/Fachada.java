@@ -27,12 +27,14 @@ public class Fachada implements IFacade {
                    br.com.ceramicacaramelo.backend.dao.PecaDAO pecaDAO,
                    br.com.ceramicacaramelo.backend.dao.PedidoDAO pedidoDAO,
                    br.com.ceramicacaramelo.backend.dao.CupomDAO cupomDAO,
+                   br.com.ceramicacaramelo.backend.dao.UsuarioDAO usuarioDAO,
                    jakarta.persistence.EntityManager entityManager) {
         daos = new HashMap<>();
         daos.put(Cliente.class.getName(), clienteDAO);
         daos.put(br.com.ceramicacaramelo.backend.domain.Peca.class.getName(), pecaDAO);
         daos.put(br.com.ceramicacaramelo.backend.domain.Pedido.class.getName(), pedidoDAO);
         daos.put(br.com.ceramicacaramelo.backend.domain.Cupom.class.getName(), cupomDAO);
+        daos.put(br.com.ceramicacaramelo.backend.domain.Usuario.class.getName(), usuarioDAO);
 
         rns = new HashMap<>();
 
@@ -106,6 +108,15 @@ public class Fachada implements IFacade {
         rnsCupom.put("CONSULTAR", new ArrayList<>());
 
         rns.put(br.com.ceramicacaramelo.backend.domain.Cupom.class.getName(), rnsCupom);
+
+        // Usuários
+        Map<String, List<IStrategy>> rnsUsuario = new HashMap<>();
+        rnsUsuario.put("SALVAR", new ArrayList<>());
+        rnsUsuario.put("ALTERAR", new ArrayList<>());
+        rnsUsuario.put("EXCLUIR", new ArrayList<>());
+        rnsUsuario.put("CONSULTAR", new ArrayList<>());
+
+        rns.put(br.com.ceramicacaramelo.backend.domain.Usuario.class.getName(), rnsUsuario);
     }
 
     @Override

@@ -13,12 +13,16 @@ public class CtrlCliente {
     @Autowired
     private IFacade fachada;
 
+    @Autowired
+    private br.com.ceramicacaramelo.backend.dao.UsuarioDAO usuarioDAO;
+
     @PostMapping
     public ResponseEntity<String> salvar(@RequestBody Cliente cliente) {
         String erro = fachada.salvar(cliente);
         if (erro != null) {
             return ResponseEntity.badRequest().body(erro);
         }
+        sincronizarUsuario(cliente);
         return ResponseEntity.ok("Cliente cadastrado com sucesso");
     }
 
@@ -28,6 +32,7 @@ public class CtrlCliente {
         if (erro != null) {
             return ResponseEntity.badRequest().body(erro);
         }
+        sincronizarUsuario(cliente);
         return ResponseEntity.ok("Cliente atualizado com sucesso");
     }
 
@@ -39,7 +44,51 @@ public class CtrlCliente {
         if (erro != null) {
             return ResponseEntity.badRequest().body(erro);
         }
+        br.com.ceramicacaramelo.backend.domain.Usuario usuario = usuarioDAO.buscarPorClienteId(id);
+        if (usuario != null) {
+            usuarioDAO.deletar(usuario);
+        }
         return ResponseEntity.ok("Cliente excluído com sucesso");
+    }
+
+    private void sincronizarUsuario(Cliente cliente) {
+        if (cliente == null || cliente.getEmail() == null) return;
+        try {
+            br.com.ceramicacaramelo.backend.domain.Usuario usuario = null;
+            if (cliente.getId() != null) {
+                usuario = usuarioDAO.buscarPorClienteId(cliente.getId());
+            }
+            if (usuario == null) {
+                usuario = usuarioDAO.buscarPorLogin(cliente.getEmail());
+            }
+
+            if (usuario == null) {
+                usuario = new br.com.ceramicacaramelo.backend.domain.Usuario();
+                usuario.setNome(cliente.getNome());
+                usuario.setLogin(cliente.getEmail());
+                usuario.setSenha(cliente.getSenha() != null ? cliente.getSenha() : "123456");
+                usuario.setPerfil("CLIENTE");
+                usuario.setAtivo(cliente.getAtivo() != null ? cliente.getAtivo() : true);
+                usuario.setClienteId(cliente.getId());
+                usuario.setDataCadastro(java.time.LocalDateTime.now());
+                usuarioDAO.salvar(usuario);
+            } else {
+                usuario.setNome(cliente.getNome());
+                usuario.setLogin(cliente.getEmail());
+                if (cliente.getSenha() != null && !cliente.getSenha().trim().isEmpty()) {
+                    usuario.setSenha(cliente.getSenha());
+                }
+                if (cliente.getAtivo() != null) {
+                    usuario.setAtivo(cliente.getAtivo());
+                }
+                if (cliente.getId() != null) {
+                    usuario.setClienteId(cliente.getId());
+                }
+                usuarioDAO.alterar(usuario);
+            }
+        } catch (Exception e) {
+            System.err.println("Erro ao sincronizar usuario do cliente: " + e.getMessage());
+        }
     }
 
     @GetMapping
