@@ -36,6 +36,10 @@ public class ValidarDadosObrigatoriosClienteStrategy implements IStrategy {
                 return "O telefone do cliente é obrigatório.";
             }
 
+            if (cliente.getGenero() == null || cliente.getGenero().trim().isEmpty()) {
+                return "O gênero do cliente é obrigatório (RN0026).";
+            }
+
             if (cliente.getDataNascimento() == null) {
                 return "A data de nascimento é obrigatória.";
             }
@@ -47,9 +51,28 @@ public class ValidarDadosObrigatoriosClienteStrategy implements IStrategy {
             if (cliente.getId() == null && (cliente.getSenha() == null || cliente.getSenha().trim().isEmpty())) {
                 return "A senha do cliente é obrigatória.";
             }
-            // A regra RN0026 fala sobre endereço, mas como ele pode vir como lista, validamos se há ao menos 1 no cadastro
-            if (cliente.getId() == null && (cliente.getEnderecos() == null || cliente.getEnderecos().isEmpty())) {
-                return "Pelo menos um endereço deve ser fornecido no cadastro inicial.";
+            if (cliente.getSenha() != null && !cliente.getSenha().trim().isEmpty() && cliente.getSenha().trim().length() < 8) {
+                return "A senha deve conter no mínimo 8 caracteres (RNF0031).";
+            }
+
+            // Regras de Endereço (RN0021, RN0022, RN0026)
+            if (cliente.getId() == null) {
+                if (cliente.getEnderecos() == null || cliente.getEnderecos().isEmpty()) {
+                    return "Pelo menos um endereço deve ser fornecido no cadastro inicial (RN0026).";
+                }
+                boolean temCobranca = cliente.getEnderecos().stream().anyMatch(e ->
+                        e.getTipoEndereco() == br.com.ceramicacaramelo.backend.domain.Endereco.TipoEndereco.COBRANCA ||
+                        e.getTipoEndereco() == br.com.ceramicacaramelo.backend.domain.Endereco.TipoEndereco.AMBOS);
+                boolean temEntrega = cliente.getEnderecos().stream().anyMatch(e ->
+                        e.getTipoEndereco() == br.com.ceramicacaramelo.backend.domain.Endereco.TipoEndereco.ENTREGA ||
+                        e.getTipoEndereco() == br.com.ceramicacaramelo.backend.domain.Endereco.TipoEndereco.AMBOS);
+
+                if (!temCobranca) {
+                    return "É obrigatório cadastrar pelo menos um endereço de cobrança (RN0021).";
+                }
+                if (!temEntrega) {
+                    return "É obrigatório cadastrar pelo menos um endereço de entrega (RN0022).";
+                }
             }
         }
         return null;
