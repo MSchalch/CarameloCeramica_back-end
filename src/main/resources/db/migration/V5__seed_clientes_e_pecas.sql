@@ -5,9 +5,9 @@
 -- 1. Inserção de Clientes
 INSERT INTO clientes (data_cadastro, codigo_cliente, nome, genero, data_nascimento, cpf, telefone, email, senha, ranking, ativo)
 VALUES 
-(NOW(), 'CLI-MARINA-01', 'Marina Lima Silva', 'Feminino', '1992-05-14', '123.456.789-01', '(11) 98765-4321', 'marina.silva@email.com', '123456', 5, TRUE),
-(NOW(), 'CLI-LUCAS-02', 'Lucas Mendes Oliveira', 'Masculino', '1988-11-20', '234.567.890-12', '(21) 97654-3210', 'lucas.mendes@email.com', '123456', 3, TRUE),
-(NOW(), 'CLI-BEATRIZ-03', 'Beatriz Costa Rocha', 'Feminino', '1995-03-08', '345.678.901-23', '(31) 96543-2109', 'beatriz.rocha@email.com', '123456', 4, TRUE)
+(NOW(), 'CLI-MARINA-01', 'Marina Lima Silva', 'Feminino', '1992-05-14', '529.982.247-25', '(11) 98765-4321', 'marina.silva@email.com', '123456', 5, TRUE),
+(NOW(), 'CLI-LUCAS-02', 'Lucas Mendes Oliveira', 'Masculino', '1988-11-20', '284.719.358-80', '(21) 97654-3210', 'lucas.mendes@email.com', '123456', 3, TRUE),
+(NOW(), 'CLI-BEATRIZ-03', 'Beatriz Costa Rocha', 'Feminino', '1995-03-08', '714.829.365-00', '(31) 96543-2109', 'beatriz.rocha@email.com', '123456', 4, TRUE)
 ON CONFLICT (email) DO NOTHING;
 
 -- 2. Inserção de Usuários correspondentes aos Clientes para Login

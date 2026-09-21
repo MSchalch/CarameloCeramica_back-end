@@ -13,6 +13,18 @@ public class ValidarDadosObrigatoriosClienteStrategy implements IStrategy {
             if (cliente.getCpf() == null || cliente.getCpf().trim().isEmpty()) {
                 return "O CPF do cliente é obrigatório.";
             }
+
+            // Validação de 11 dígitos e formatação automática no padrão xxx.xxx.xxx-xx
+            String cpfLimpo = cliente.getCpf().replaceAll("\\D", "");
+            if (cpfLimpo.length() != 11) {
+                return "O CPF deve conter exatamente 11 dígitos numéricos.";
+            }
+            String cpfFormatado = String.format("%s.%s.%s-%s",
+                    cpfLimpo.substring(0, 3),
+                    cpfLimpo.substring(3, 6),
+                    cpfLimpo.substring(6, 9),
+                    cpfLimpo.substring(9, 11));
+            cliente.setCpf(cpfFormatado);
             if (cliente.getEmail() == null || cliente.getEmail().trim().isEmpty()) {
                 return "O e-mail do cliente é obrigatório.";
             }
