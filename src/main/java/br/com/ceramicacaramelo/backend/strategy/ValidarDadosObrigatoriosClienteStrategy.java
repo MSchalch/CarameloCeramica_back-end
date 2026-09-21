@@ -28,12 +28,24 @@ public class ValidarDadosObrigatoriosClienteStrategy implements IStrategy {
             if (cliente.getEmail() == null || cliente.getEmail().trim().isEmpty()) {
                 return "O e-mail do cliente é obrigatório.";
             }
+            if (!cliente.getEmail().trim().matches("^[\\w-\\.]+@([\\w-]+\\.)+[\\w-]{2,4}$")) {
+                return "Formato de e-mail inválido.";
+            }
+
+            if (cliente.getTelefone() == null || cliente.getTelefone().trim().isEmpty()) {
+                return "O telefone do cliente é obrigatório.";
+            }
+
+            if (cliente.getDataNascimento() == null) {
+                return "A data de nascimento é obrigatória.";
+            }
+            if (cliente.getDataNascimento().isAfter(java.time.LocalDate.now())) {
+                return "A data de nascimento não pode ser posterior à data atual.";
+            }
+
             // Na alteração (id != null), a senha pode vir vazia se o usuário não quiser alterar
             if (cliente.getId() == null && (cliente.getSenha() == null || cliente.getSenha().trim().isEmpty())) {
                 return "A senha do cliente é obrigatória.";
-            }
-            if (cliente.getDataNascimento() == null) {
-                return "A data de nascimento é obrigatória.";
             }
             // A regra RN0026 fala sobre endereço, mas como ele pode vir como lista, validamos se há ao menos 1 no cadastro
             if (cliente.getId() == null && (cliente.getEnderecos() == null || cliente.getEnderecos().isEmpty())) {

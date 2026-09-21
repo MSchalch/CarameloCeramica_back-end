@@ -42,6 +42,7 @@ public class Fachada implements IFacade {
         List<IStrategy> rnsSalvarCliente = new ArrayList<>();
         rnsSalvarCliente.add(new br.com.ceramicacaramelo.backend.strategy.ValidarDadosObrigatoriosClienteStrategy());
         rnsSalvarCliente.add(new br.com.ceramicacaramelo.backend.strategy.ValidarCpfValidoStrategy());
+        rnsSalvarCliente.add(new br.com.ceramicacaramelo.backend.strategy.ValidarTelefoneClienteStrategy());
         rnsSalvarCliente.add(new br.com.ceramicacaramelo.backend.strategy.ValidarCpfUnicoStrategy(entityManager));
         rnsSalvarCliente.add(new br.com.ceramicacaramelo.backend.strategy.ValidarEmailUnicoStrategy(entityManager));
         rnsSalvarCliente.add(new br.com.ceramicacaramelo.backend.strategy.GerarCodigoClienteStrategy());
@@ -51,6 +52,7 @@ public class Fachada implements IFacade {
         rnsAlterarCliente.add(new br.com.ceramicacaramelo.backend.strategy.ValidarExistenciaClienteStrategy(entityManager));
         rnsAlterarCliente.add(new br.com.ceramicacaramelo.backend.strategy.ValidarDadosObrigatoriosClienteStrategy());
         rnsAlterarCliente.add(new br.com.ceramicacaramelo.backend.strategy.ValidarCpfValidoStrategy());
+        rnsAlterarCliente.add(new br.com.ceramicacaramelo.backend.strategy.ValidarTelefoneClienteStrategy());
         rnsAlterarCliente.add(new br.com.ceramicacaramelo.backend.strategy.ValidarCpfUnicoStrategy(entityManager));
         rnsAlterarCliente.add(new br.com.ceramicacaramelo.backend.strategy.ValidarEmailUnicoStrategy(entityManager));
         rnsAlterarCliente.add(new br.com.ceramicacaramelo.backend.strategy.CriptografarSenhaClienteStrategy());
