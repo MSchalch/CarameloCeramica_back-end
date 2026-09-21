@@ -47,12 +47,18 @@ public class ValidarDadosObrigatoriosClienteStrategy implements IStrategy {
                 return "A data de nascimento não pode ser posterior à data atual.";
             }
 
-            // Na alteração (id != null), a senha pode vir vazia se o usuário não quiser alterar
-            if (cliente.getId() == null && (cliente.getSenha() == null || cliente.getSenha().trim().isEmpty())) {
-                return "A senha do cliente é obrigatória.";
-            }
-            if (cliente.getSenha() != null && !cliente.getSenha().trim().isEmpty() && cliente.getSenha().trim().length() < 8) {
-                return "A senha deve conter no mínimo 8 caracteres (RNF0031).";
+            // RNF0031: Senha forte (mínimo 8 caracteres, maiúsculas, minúsculas e especiais)
+            if (cliente.getId() == null) {
+                if (cliente.getSenha() == null || cliente.getSenha().trim().isEmpty()) {
+                    return "A senha do cliente é obrigatória.";
+                }
+                if (!isSenhaForte(cliente.getSenha())) {
+                    return "A senha deve conter no mínimo 8 caracteres, incluindo letras maiúsculas, minúsculas e caracteres especiais (RNF0031).";
+                }
+            } else if (cliente.getSenha() != null && !cliente.getSenha().trim().isEmpty()) {
+                if (!isSenhaForte(cliente.getSenha())) {
+                    return "A senha deve conter no mínimo 8 caracteres, incluindo letras maiúsculas, minúsculas e caracteres especiais (RNF0031).";
+                }
             }
 
             // Regras de Endereço (RN0021, RN0022, RN0026)
@@ -76,5 +82,18 @@ public class ValidarDadosObrigatoriosClienteStrategy implements IStrategy {
             }
         }
         return null;
+    }
+
+    /**
+     * RNF0031: Mínimo de 8 caracteres, maiúsculas, minúsculas e especiais.
+     */
+    private boolean isSenhaForte(String senha) {
+        if (senha == null || senha.length() < 8) {
+            return false;
+        }
+        boolean temMinuscula = senha.chars().anyMatch(Character::isLowerCase);
+        boolean temMaiuscula = senha.chars().anyMatch(Character::isUpperCase);
+        boolean temEspecial = senha.chars().anyMatch(ch -> !Character.isLetterOrDigit(ch));
+        return temMinuscula && temMaiuscula && temEspecial;
     }
 }
