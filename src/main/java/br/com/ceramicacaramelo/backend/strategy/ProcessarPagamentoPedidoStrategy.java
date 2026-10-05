@@ -7,6 +7,10 @@ import br.com.ceramicacaramelo.backend.domain.Pedido;
 import jakarta.persistence.EntityManager;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 public class ProcessarPagamentoPedidoStrategy implements IStrategy {
@@ -26,11 +30,12 @@ public class ProcessarPagamentoPedidoStrategy implements IStrategy {
             }
 
             if (pedido.getDataPedido() == null) {
-                pedido.setDataPedido(java.time.LocalDateTime.now());
+                pedido.setDataPedido(LocalDateTime.now());
             }
 
-            // Validar cupom promocional se informado (apenas 1 por compra - RN0035)
-            if (pedido.getCupomPromocional() != null && pedido.getCupomPromocional().getCodigo() != null) {
+            // Validar cupom promocional (RN0033: apenas um cupom promocional por compra)
+            BigDecimal descontoPromocional = BigDecimal.ZERO;
+            if (pedido.getCupomPromocional() != null && pedido.getCupomPromocional().getCodigo() != null && !pedido.getCupomPromocional().getCodigo().trim().isEmpty()) {
                 String cod = pedido.getCupomPromocional().getCodigo().trim();
                 Cupom cupomBanco = entityManager.createQuery(
                     "SELECT c FROM Cupom c WHERE UPPER(c.codigo) = UPPER(:cod) AND c.ativo = TRUE", Cupom.class
@@ -45,68 +50,151 @@ public class ProcessarPagamentoPedidoStrategy implements IStrategy {
                 }
 
                 pedido.setCupomPromocional(cupomBanco);
-                pedido.setValorDesconto(cupomBanco.getValor());
+                descontoPromocional = cupomBanco.getValor();
             }
+            pedido.setValorDesconto(descontoPromocional);
 
-            // Calcular total: (Subtotal - Desconto + Frete)
+            // Total do pedido = (Subtotal - Desconto + Frete)
             BigDecimal subtotal = pedido.getValorSubtotal() != null ? pedido.getValorSubtotal() : BigDecimal.ZERO;
             BigDecimal frete = pedido.getValorFrete() != null ? pedido.getValorFrete() : BigDecimal.ZERO;
-            BigDecimal desconto = pedido.getValorDesconto() != null ? pedido.getValorDesconto() : BigDecimal.ZERO;
-
-            BigDecimal totalCalculado = subtotal.subtract(desconto).add(frete);
+            BigDecimal totalCalculado = subtotal.subtract(descontoPromocional).add(frete);
             if (totalCalculado.compareTo(BigDecimal.ZERO) < 0) {
                 totalCalculado = BigDecimal.ZERO;
             }
             pedido.setValorTotal(totalCalculado);
 
-            // Validar somatório dos pagamentos
-            if (totalCalculado.compareTo(BigDecimal.ZERO) > 0) {
-                if (pedido.getPagamentos() == null || pedido.getPagamentos().isEmpty()) {
-                    return "Nenhuma forma de pagamento informada para o valor total de R$ " + totalCalculado;
-                }
-
-                BigDecimal somaPagamentos = BigDecimal.ZERO;
-                for (PagamentoPedido pag : pedido.getPagamentos()) {
-                    if (pag.getValorPago() == null || pag.getValorPago().compareTo(BigDecimal.ZERO) <= 0) {
-                        return "Valor inválido em uma das formas de pagamento.";
-                    }
-
-                    // Se for cartão, regra RN0034: valor mínimo por cartão de R$ 10,00 quando houver múltiplos cartões
-                    if ("CARTAO".equalsIgnoreCase(pag.getFormaPagamento())) {
-                        if (pedido.getPagamentos().size() > 1 && pag.getValorPago().compareTo(new BigDecimal("10.00")) < 0) {
-                            return "Regra RN0034: O valor mínimo por cartão de crédito deve ser de R$ 10,00.";
-                        }
-                    }
-
-                    // Se for cupom de troca
-                    if ("CUPOM_TROCA".equalsIgnoreCase(pag.getFormaPagamento())) {
-                        if (pag.getCupomTroca() != null && pag.getCupomTroca().getCodigo() != null) {
-                            String codTroca = pag.getCupomTroca().getCodigo().trim();
-                            Cupom cupomTroca = entityManager.createQuery(
-                                "SELECT c FROM Cupom c WHERE UPPER(c.codigo) = UPPER(:cod) AND c.ativo = TRUE", Cupom.class
-                            ).setParameter("cod", codTroca).getResultStream().findFirst().orElse(null);
-
-                            if (cupomTroca == null) {
-                                return "Cupom de troca '" + codTroca + "' inválido ou já utilizado.";
-                            }
-                            pag.setCupomTroca(cupomTroca);
-                            // Inativar cupom de troca usado
-                            cupomTroca.setAtivo(false);
-                            entityManager.merge(cupomTroca);
-                        }
-                    }
-
-                    somaPagamentos = somaPagamentos.add(pag.getValorPago());
-                }
-
-                if (somaPagamentos.compareTo(totalCalculado) < 0) {
-                    return "O valor total pago (R$ " + somaPagamentos + ") é menor que o valor do pedido (R$ " + totalCalculado + ").";
-                }
-            }
-
-            if (pedido.getStatus() == null || pedido.getStatus().trim().isEmpty()) {
+            if (totalCalculado.compareTo(BigDecimal.ZERO) == 0) {
                 pedido.setStatus("EM PROCESSAMENTO");
+                return null;
             }
+
+            if (pedido.getPagamentos() == null || pedido.getPagamentos().isEmpty()) {
+                return "Nenhuma forma de pagamento informada para o valor total de R$ " + totalCalculado;
+            }
+
+            // Separar pagamentos de cartão e cupons de troca
+            List<PagamentoPedido> pagamentosCartao = new ArrayList<>();
+            List<PagamentoPedido> pagamentosCupomTroca = new ArrayList<>();
+
+            for (PagamentoPedido pag : pedido.getPagamentos()) {
+                if ("CUPOM_TROCA".equalsIgnoreCase(pag.getFormaPagamento())) {
+                    pagamentosCupomTroca.add(pag);
+                } else if ("CARTAO".equalsIgnoreCase(pag.getFormaPagamento())) {
+                    pagamentosCartao.add(pag);
+                } else {
+                    return "Forma de pagamento não suportada: " + pag.getFormaPagamento();
+                }
+            }
+
+            // Processar cupons de troca (RN0035 e RN0036)
+            BigDecimal valorPendente = totalCalculado;
+            BigDecimal somaCuponsTroca = BigDecimal.ZERO;
+            List<Cupom> cuponsParaInativar = new ArrayList<>();
+
+            for (PagamentoPedido pagTroca : pagamentosCupomTroca) {
+                if (pagTroca.getCupomTroca() == null || pagTroca.getCupomTroca().getCodigo() == null) {
+                    return "Cupom de troca não informado corretamente.";
+                }
+                String codTroca = pagTroca.getCupomTroca().getCodigo().trim();
+
+                // RN0036: Não permitir uso de cupons desnecessários
+                if (valorPendente.compareTo(BigDecimal.ZERO) <= 0) {
+                    return "Regra RN0036: Cupom de troca '" + codTroca + "' é desnecessário. O valor da compra já foi coberto.";
+                }
+
+                Cupom cupomTrocaBanco = entityManager.createQuery(
+                    "SELECT c FROM Cupom c WHERE UPPER(c.codigo) = UPPER(:cod) AND c.ativo = TRUE", Cupom.class
+                ).setParameter("cod", codTroca).getResultStream().findFirst().orElse(null);
+
+                if (cupomTrocaBanco == null) {
+                    return "Cupom de troca '" + codTroca + "' inválido ou já utilizado.";
+                }
+                if (cupomTrocaBanco.getTipo() != Cupom.TipoCupom.TROCA) {
+                    return "O cupom '" + codTroca + "' não é um cupom de troca.";
+                }
+
+                pagTroca.setCupomTroca(cupomTrocaBanco);
+                // RN0035: considerar sempre o valor máximo dos cupons
+                BigDecimal valCupom = cupomTrocaBanco.getValor();
+                pagTroca.setValorPago(valCupom);
+
+                somaCuponsTroca = somaCuponsTroca.add(valCupom);
+                valorPendente = valorPendente.subtract(valCupom);
+                cuponsParaInativar.add(cupomTrocaBanco);
+            }
+
+            // Se valor dos cupons superar o total: RN0036 geração de cupom de troca para a diferença
+            if (somaCuponsTroca.compareTo(totalCalculado) > 0) {
+                BigDecimal trocoDiferenca = somaCuponsTroca.subtract(totalCalculado);
+                Cupom novoCupomTroco = new Cupom();
+                novoCupomTroco.setCodigo("TROCA-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
+                novoCupomTroco.setTipo(Cupom.TipoCupom.TROCA);
+                novoCupomTroco.setValor(trocoDiferenca);
+                novoCupomTroco.setAtivo(true);
+                novoCupomTroco.setDataValidade(LocalDate.now().plusYears(1));
+                novoCupomTroco.setDataCadastro(LocalDateTime.now());
+                if (pedido.getCliente() != null && pedido.getCliente().getId() != null) {
+                    novoCupomTroco.setCliente(pedido.getCliente());
+                }
+                entityManager.persist(novoCupomTroco);
+            }
+
+            // Inativar cupons de troca usados
+            for (Cupom c : cuponsParaInativar) {
+                c.setAtivo(false);
+                entityManager.merge(c);
+            }
+
+            // Saldo restante após cupons de troca
+            BigDecimal saldoRestante = totalCalculado.subtract(somaCuponsTroca);
+            if (saldoRestante.compareTo(BigDecimal.ZERO) < 0) {
+                saldoRestante = BigDecimal.ZERO;
+            }
+
+            // Se ainda restar saldo a pagar, obriga cartão
+            if (saldoRestante.compareTo(BigDecimal.ZERO) > 0) {
+                if (pagamentosCartao.isEmpty()) {
+                    return "Saldo restante de R$ " + saldoRestante + " deve ser coberto com cartão de crédito.";
+                }
+
+                BigDecimal somaCartoes = BigDecimal.ZERO;
+                for (PagamentoPedido pagCartao : pagamentosCartao) {
+                    if (pagCartao.getValorPago() == null || pagCartao.getValorPago().compareTo(BigDecimal.ZERO) <= 0) {
+                        return "Valor inválido no cartão de crédito.";
+                    }
+                    somaCartoes = somaCartoes.add(pagCartao.getValorPago());
+                }
+
+                if (somaCartoes.compareTo(saldoRestante) < 0) {
+                    return "O valor pago em cartões (R$ " + somaCartoes + ") é insuficiente para o saldo restante de R$ " + saldoRestante + ".";
+                }
+
+                // Validação de valor mínimo dos cartões (RN0034 e RN0035):
+                boolean usouCupons = !pagamentosCupomTroca.isEmpty();
+
+                if (!usouCupons) {
+                    // Sem cupons: se houver mais de um cartão, cada um deve ser >= R$ 10,00 (RN0034)
+                    if (pagamentosCartao.size() > 1) {
+                        for (PagamentoPedido pagCartao : pagamentosCartao) {
+                            if (pagCartao.getValorPago().compareTo(new BigDecimal("10.00")) < 0) {
+                                return "Regra RN0034: Pagamento com mais de um cartão de crédito exige valor mínimo de R$ 10,00 por cartão.";
+                            }
+                        }
+                    }
+                } else {
+                    // Com cupons (RN0035): apenas se for cobrir o saldo residual de cupons é permitido valor < R$ 10,00
+                    if (pagamentosCartao.size() > 1) {
+                        for (PagamentoPedido pagCartao : pagamentosCartao) {
+                            if (pagCartao.getValorPago().compareTo(new BigDecimal("10.00")) < 0 && pagCartao.getValorPago().compareTo(saldoRestante) != 0) {
+                                return "Regra RN0034/RN0035: Pagamento com múltiplos cartões exige valor mínimo de R$ 10,00 por cartão, exceto para o resíduo exato.";
+                            }
+                        }
+                    }
+                }
+            }
+
+            // RF0038: Registrar pedido com status EM PROCESSAMENTO
+            pedido.setStatus("EM PROCESSAMENTO");
         }
         return null;
     }

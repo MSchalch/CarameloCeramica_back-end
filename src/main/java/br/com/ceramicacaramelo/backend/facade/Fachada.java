@@ -28,6 +28,7 @@ public class Fachada implements IFacade {
                    br.com.ceramicacaramelo.backend.dao.PedidoDAO pedidoDAO,
                    br.com.ceramicacaramelo.backend.dao.CupomDAO cupomDAO,
                    br.com.ceramicacaramelo.backend.dao.UsuarioDAO usuarioDAO,
+                   br.com.ceramicacaramelo.backend.dao.LogTransacaoDAO logTransacaoDAO,
                    jakarta.persistence.EntityManager entityManager) {
         daos = new HashMap<>();
         daos.put(Cliente.class.getName(), clienteDAO);
@@ -35,6 +36,7 @@ public class Fachada implements IFacade {
         daos.put(br.com.ceramicacaramelo.backend.domain.Pedido.class.getName(), pedidoDAO);
         daos.put(br.com.ceramicacaramelo.backend.domain.Cupom.class.getName(), cupomDAO);
         daos.put(br.com.ceramicacaramelo.backend.domain.Usuario.class.getName(), usuarioDAO);
+        daos.put(br.com.ceramicacaramelo.backend.domain.LogTransacao.class.getName(), logTransacaoDAO);
 
         rns = new HashMap<>();
 
@@ -90,11 +92,10 @@ public class Fachada implements IFacade {
 
         rns.put(br.com.ceramicacaramelo.backend.domain.Peca.class.getName(), rnsPeca);
 
-        // Regras de Negócio para Pedidos e Estoque
+        // Regras de Negócio para Pedidos e Estoque (Baixa de estoque fica fora desta fase)
         List<IStrategy> rnsSalvarPedido = new ArrayList<>();
         rnsSalvarPedido.add(new br.com.ceramicacaramelo.backend.strategy.ValidarEstoquePedidoStrategy(entityManager));
         rnsSalvarPedido.add(new br.com.ceramicacaramelo.backend.strategy.ProcessarPagamentoPedidoStrategy(entityManager));
-        rnsSalvarPedido.add(new br.com.ceramicacaramelo.backend.strategy.BaixarEstoquePedidoStrategy(entityManager));
 
         Map<String, List<IStrategy>> rnsPedido = new HashMap<>();
         rnsPedido.put("SALVAR", rnsSalvarPedido);
@@ -112,6 +113,15 @@ public class Fachada implements IFacade {
         rnsCupom.put("CONSULTAR", new ArrayList<>());
 
         rns.put(br.com.ceramicacaramelo.backend.domain.Cupom.class.getName(), rnsCupom);
+
+        // Logs de Transação
+        Map<String, List<IStrategy>> rnsLog = new HashMap<>();
+        rnsLog.put("SALVAR", new ArrayList<>());
+        rnsLog.put("ALTERAR", new ArrayList<>());
+        rnsLog.put("EXCLUIR", new ArrayList<>());
+        rnsLog.put("CONSULTAR", new ArrayList<>());
+
+        rns.put(br.com.ceramicacaramelo.backend.domain.LogTransacao.class.getName(), rnsLog);
 
         // Usuários
         Map<String, List<IStrategy>> rnsUsuario = new HashMap<>();
@@ -176,7 +186,49 @@ public class Fachada implements IFacade {
             if (operacao.equals("SALVAR")) dao.salvar(entidade);
             else if (operacao.equals("ALTERAR")) dao.alterar(entidade);
             else if (operacao.equals("EXCLUIR")) dao.deletar(entidade);
+
+            // RNF0012: Registro de log de auditoria para operações de escrita
+            if (!(entidade instanceof br.com.ceramicacaramelo.backend.domain.LogTransacao)) {
+                registrarLogTransacao(entidade, operacao);
+            }
         }
         return null;
+    }
+
+    private void registrarLogTransacao(EntidadeDominio entidade, String operacao) {
+        try {
+            IDAO logDao = daos.get(br.com.ceramicacaramelo.backend.domain.LogTransacao.class.getName());
+            if (logDao != null) {
+                br.com.ceramicacaramelo.backend.domain.LogTransacao log = new br.com.ceramicacaramelo.backend.domain.LogTransacao();
+                log.setDataHora(java.time.LocalDateTime.now());
+                log.setOperacao(operacao);
+                log.setEntidade(entidade.getClass().getSimpleName());
+
+                String usuarioResponsavel = "CLIENTE / SISTEMA";
+                StringBuilder detalhes = new StringBuilder();
+                if (entidade instanceof br.com.ceramicacaramelo.backend.domain.Pedido p) {
+                    if (p.getCliente() != null && p.getCliente().getNome() != null) {
+                        usuarioResponsavel = p.getCliente().getNome();
+                    }
+                    detalhes.append("Pedido: ").append(p.getCodigoPedido())
+                            .append(", Status: ").append(p.getStatus())
+                            .append(", Total: R$ ").append(p.getValorTotal());
+                } else if (entidade instanceof br.com.ceramicacaramelo.backend.domain.Cliente c) {
+                    usuarioResponsavel = c.getNome() != null ? c.getNome() : "Novo Cliente";
+                    detalhes.append("Cliente: ").append(c.getNome()).append(", CPF: ").append(c.getCpf());
+                } else if (entidade instanceof br.com.ceramicacaramelo.backend.domain.Peca p) {
+                    usuarioResponsavel = "ADMIN";
+                    detalhes.append("Peça: ").append(p.getNome()).append(", SKU: ").append(p.getSku());
+                } else {
+                    detalhes.append("ID: ").append(entidade.getId());
+                }
+
+                log.setUsuario(usuarioResponsavel);
+                log.setDetalhes(detalhes.toString());
+                logDao.salvar(log);
+            }
+        } catch (Exception e) {
+            System.err.println("Erro ao registrar log de transação: " + e.getMessage());
+        }
     }
 }
