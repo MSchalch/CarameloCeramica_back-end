@@ -37,7 +37,7 @@ public class CtrlDashboard {
         // 1. Resumo Geral
         // Vendas totais no período
         TypedQuery<BigDecimal> queryVendas = entityManager.createQuery(
-            "SELECT COALESCE(SUM(p.valorTotal), 0) FROM Pedido p WHERE p.status <> 'CANCELADO' AND p.dataPedido BETWEEN :ini AND :fim",
+            "SELECT COALESCE(SUM(p.valorTotal), 0) FROM Pedido p WHERE p.status NOT IN ('CANCELADO', 'REPROVADA', 'TROCA NEGADA') AND p.dataPedido BETWEEN :ini AND :fim",
             BigDecimal.class
         );
         queryVendas.setParameter("ini", inicioDateTime);
@@ -86,7 +86,7 @@ public class CtrlDashboard {
         // Buscar itens de pedidos realizados no período
         String jpql = "SELECT DATE(p.dataPedido), i.peca.categoria, SUM(i.valorTotal) " +
                       "FROM Pedido p JOIN p.itens i " +
-                      "WHERE p.status <> 'CANCELADO' " +
+                      "WHERE p.status NOT IN ('CANCELADO', 'REPROVADA', 'TROCA NEGADA') " +
                       "AND p.dataPedido BETWEEN :ini AND :fim " +
                       "GROUP BY DATE(p.dataPedido), i.peca.categoria " +
                       "ORDER BY DATE(p.dataPedido) ASC";
