@@ -21,11 +21,37 @@ public class PedidoDAO implements IDAO {
     @Override
     public void salvar(EntidadeDominio entidade) {
         if (entidade instanceof Pedido pedido) {
+            if (pedido.getCliente() != null && pedido.getCliente().getId() != null) {
+                pedido.setCliente(entityManager.find(br.com.ceramicacaramelo.backend.domain.Cliente.class, pedido.getCliente().getId()));
+            }
+            if (pedido.getCupomPromocional() != null && pedido.getCupomPromocional().getId() != null) {
+                pedido.setCupomPromocional(entityManager.find(br.com.ceramicacaramelo.backend.domain.Cupom.class, pedido.getCupomPromocional().getId()));
+            }
             if (pedido.getItens() != null) {
-                pedido.getItens().forEach(i -> i.setPedido(pedido));
+                for (var i : pedido.getItens()) {
+                    i.setPedido(pedido);
+                    if (i.getPeca() != null && i.getPeca().getId() != null) {
+                        i.setPeca(entityManager.find(br.com.ceramicacaramelo.backend.domain.Peca.class, i.getPeca().getId()));
+                    }
+                }
             }
             if (pedido.getPagamentos() != null) {
-                pedido.getPagamentos().forEach(p -> p.setPedido(pedido));
+                for (br.com.ceramicacaramelo.backend.domain.PagamentoPedido p : pedido.getPagamentos()) {
+                    p.setPedido(pedido);
+                    if (p.getCupomTroca() != null && p.getCupomTroca().getId() != null) {
+                        p.setCupomTroca(entityManager.find(br.com.ceramicacaramelo.backend.domain.Cupom.class, p.getCupomTroca().getId()));
+                    }
+                    if (p.getCartao() != null) {
+                        if (p.getCartao().getId() == null) {
+                            if (p.getCartao().getCliente() == null && pedido.getCliente() != null) {
+                                p.getCartao().setCliente(pedido.getCliente());
+                            }
+                            entityManager.persist(p.getCartao());
+                        } else {
+                            p.setCartao(entityManager.find(br.com.ceramicacaramelo.backend.domain.CartaoCredito.class, p.getCartao().getId()));
+                        }
+                    }
+                }
             }
             entityManager.persist(pedido);
         }

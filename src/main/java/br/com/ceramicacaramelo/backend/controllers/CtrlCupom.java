@@ -29,4 +29,20 @@ public class CtrlCupom {
         }
         return ResponseEntity.badRequest().body("Cupom não encontrado.");
     }
+
+    @PostMapping("/reset-testes")
+    public ResponseEntity<?> resetCuponsTeste() {
+        List<String> codigos = List.of("TROCA-50", "TROCA-15", "TROCA-200", "CARAMELO20", "CARAMELO10", "BEMVINDO10");
+        for (String cod : codigos) {
+            Cupom filtro = new Cupom();
+            filtro.setCodigo(cod);
+            List<?> resultados = fachada.consultar(filtro);
+            if (resultados != null && !resultados.isEmpty()) {
+                Cupom cupom = (Cupom) resultados.get(0);
+                cupom.setAtivo(true);
+                fachada.alterar(cupom);
+            }
+        }
+        return ResponseEntity.ok("Cupons de teste reativados com sucesso.");
+    }
 }
