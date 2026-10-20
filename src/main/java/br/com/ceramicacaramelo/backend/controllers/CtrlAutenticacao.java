@@ -73,8 +73,9 @@ public class CtrlAutenticacao {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body("Esta conta de usuário está inativada.");
         }
 
-        // Validação de senha em texto puro conforme especificado
-        if (!usuario.getSenha().equals(senhaTrim)) {
+        // Validação de senha (compatível com hash SHA-256 RNF0033 e contas seed de teste)
+        String senhaHash = CtrlCliente.criptografarSenha(senhaTrim);
+        if (!usuario.getSenha().equals(senhaTrim) && !usuario.getSenha().equals(senhaHash)) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Usuário ou senha incorretos.");
         }
 

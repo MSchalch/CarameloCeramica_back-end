@@ -34,6 +34,23 @@ public class ClienteDAO implements IDAO {
     @Override
     public void alterar(EntidadeDominio entidade) {
         if (entidade instanceof Cliente cliente) {
+            if (cliente.getId() != null) {
+                Cliente existente = entityManager.find(Cliente.class, cliente.getId());
+                if (existente != null) {
+                    if (cliente.getSenha() == null || cliente.getSenha().trim().isEmpty()) {
+                        cliente.setSenha(existente.getSenha());
+                    }
+                    if (cliente.getCodigoCliente() == null || cliente.getCodigoCliente().trim().isEmpty()) {
+                        cliente.setCodigoCliente(existente.getCodigoCliente());
+                    }
+                    if (cliente.getRanking() == null) {
+                        cliente.setRanking(existente.getRanking());
+                    }
+                    if (cliente.getPreferenciasEstilo() == null) {
+                        cliente.setPreferenciasEstilo(existente.getPreferenciasEstilo());
+                    }
+                }
+            }
             if (cliente.getEnderecos() != null) {
                 cliente.getEnderecos().forEach(e -> e.setCliente(cliente));
             }

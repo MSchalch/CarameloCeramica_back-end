@@ -18,9 +18,14 @@ public class CtrlCliente {
 
     @PostMapping
     public ResponseEntity<String> salvar(@RequestBody Cliente cliente) {
+        String senhaOriginal = cliente.getSenha();
         String erro = fachada.salvar(cliente);
         if (erro != null) {
             return ResponseEntity.badRequest().body(erro);
+        }
+        if (senhaOriginal != null && !senhaOriginal.trim().isEmpty() && !senhaOriginal.startsWith("{SHA256}")) {
+            cliente.setSenha(criptografarSenha(senhaOriginal.trim()));
+            fachada.alterar(cliente);
         }
         sincronizarUsuario(cliente);
         return ResponseEntity.ok("Cliente cadastrado com sucesso");
@@ -28,12 +33,39 @@ public class CtrlCliente {
 
     @PutMapping
     public ResponseEntity<String> alterar(@RequestBody Cliente cliente) {
+        if (cliente.getSenha() != null && !cliente.getSenha().trim().isEmpty() && !cliente.getSenha().startsWith("{SHA256}")) {
+            String erro = fachada.alterar(cliente);
+            if (erro != null) {
+                return ResponseEntity.badRequest().body(erro);
+            }
+            cliente.setSenha(criptografarSenha(cliente.getSenha().trim()));
+            fachada.alterar(cliente);
+            sincronizarUsuario(cliente);
+            return ResponseEntity.ok("Cliente atualizado com sucesso");
+        }
         String erro = fachada.alterar(cliente);
         if (erro != null) {
             return ResponseEntity.badRequest().body(erro);
         }
         sincronizarUsuario(cliente);
         return ResponseEntity.ok("Cliente atualizado com sucesso");
+    }
+
+    public static String criptografarSenha(String senhaPura) {
+        if (senhaPura == null || senhaPura.startsWith("{SHA256}")) {
+            return senhaPura;
+        }
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] hash = md.digest(senhaPura.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder("{SHA256}");
+            for (byte b : hash) {
+                hex.append(String.format("%02x", b));
+            }
+            return hex.toString();
+        } catch (Exception e) {
+            return senhaPura;
+        }
     }
 
     @DeleteMapping("/{id}")

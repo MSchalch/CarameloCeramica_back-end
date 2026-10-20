@@ -55,7 +55,9 @@ public class ValidarDadosObrigatoriosClienteStrategy implements IStrategy {
                 if (!isSenhaForte(cliente.getSenha())) {
                     return "A senha deve conter no mínimo 8 caracteres, incluindo letras maiúsculas, minúsculas e caracteres especiais (RNF0031).";
                 }
-            } else if (cliente.getSenha() != null && !cliente.getSenha().trim().isEmpty() && !cliente.getSenha().equals("123456")) {
+            } else if (cliente.getSenha() != null && !cliente.getSenha().trim().isEmpty()
+                    && !cliente.getSenha().equals("123456")
+                    && !cliente.getSenha().startsWith("{SHA256}")) {
                 if (!isSenhaForte(cliente.getSenha())) {
                     return "A senha deve conter no mínimo 8 caracteres, incluindo letras maiúsculas, minúsculas e caracteres especiais (RNF0031).";
                 }
