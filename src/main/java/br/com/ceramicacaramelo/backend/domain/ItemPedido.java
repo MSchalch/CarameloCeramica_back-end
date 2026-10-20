@@ -33,4 +33,7 @@ public class ItemPedido extends EntidadeDominio {
 
     @Column(name = "valor_total", nullable = false, precision = 10, scale = 2)
     private BigDecimal valorTotal;
+
+    @Column(name = "quantidade_troca", nullable = false)
+    private Integer quantidadeTroca = 0;
 }

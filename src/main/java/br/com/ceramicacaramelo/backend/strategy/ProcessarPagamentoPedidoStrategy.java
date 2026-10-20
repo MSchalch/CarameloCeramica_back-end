@@ -63,8 +63,12 @@ public class ProcessarPagamentoPedidoStrategy implements IStrategy {
             }
             pedido.setValorTotal(totalCalculado);
 
+            // RF0037: Ao finalizar a compra, definir inicialmente o status EM PROCESSAMENTO
+            boolean simulouRecusa = "REPROVADA".equalsIgnoreCase(pedido.getStatus());
+            pedido.setStatus("EM PROCESSAMENTO");
+
             if (totalCalculado.compareTo(BigDecimal.ZERO) == 0) {
-                pedido.setStatus("EM PROCESSAMENTO");
+                pedido.setStatus(simulouRecusa ? "REPROVADA" : "APROVADA");
                 return null;
             }
 
@@ -81,6 +85,12 @@ public class ProcessarPagamentoPedidoStrategy implements IStrategy {
                     pagamentosCupomTroca.add(pag);
                 } else if ("CARTAO".equalsIgnoreCase(pag.getFormaPagamento())) {
                     pagamentosCartao.add(pag);
+                    if (pag.getCartao() != null && pag.getCartao().getNumero() != null) {
+                        String numLimpo = pag.getCartao().getNumero().replaceAll("\\D", "");
+                        if (numLimpo.endsWith("0000")) {
+                            simulouRecusa = true;
+                        }
+                    }
                 } else {
                     return "Forma de pagamento não suportada: " + pag.getFormaPagamento();
                 }
@@ -123,28 +133,6 @@ public class ProcessarPagamentoPedidoStrategy implements IStrategy {
                 cuponsParaInativar.add(cupomTrocaBanco);
             }
 
-            // Se valor dos cupons superar o total: RN0036 geração de cupom de troca para a diferença
-            if (somaCuponsTroca.compareTo(totalCalculado) > 0) {
-                BigDecimal trocoDiferenca = somaCuponsTroca.subtract(totalCalculado);
-                Cupom novoCupomTroco = new Cupom();
-                novoCupomTroco.setCodigo("TROCA-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
-                novoCupomTroco.setTipo(Cupom.TipoCupom.TROCA);
-                novoCupomTroco.setValor(trocoDiferenca);
-                novoCupomTroco.setAtivo(true);
-                novoCupomTroco.setDataValidade(LocalDate.now().plusYears(1));
-                novoCupomTroco.setDataCadastro(LocalDateTime.now());
-                if (pedido.getCliente() != null && pedido.getCliente().getId() != null) {
-                    novoCupomTroco.setCliente(pedido.getCliente());
-                }
-                entityManager.persist(novoCupomTroco);
-            }
-
-            // Inativar cupons de troca usados
-            for (Cupom c : cuponsParaInativar) {
-                c.setAtivo(false);
-                entityManager.merge(c);
-            }
-
             // Saldo restante após cupons de troca
             BigDecimal saldoRestante = totalCalculado.subtract(somaCuponsTroca);
             if (saldoRestante.compareTo(BigDecimal.ZERO) < 0) {
@@ -170,7 +158,7 @@ public class ProcessarPagamentoPedidoStrategy implements IStrategy {
                 }
 
                 // Validação de valor mínimo dos cartões (RN0034 e RN0035):
-                boolean usouCupons = !pagamentosCupomTroca.isEmpty();
+                boolean usouCupons = !pagamentosCupomTroca.isEmpty() || descontoPromocional.compareTo(BigDecimal.ZERO) > 0;
 
                 if (!usouCupons) {
                     // Sem cupons: se houver mais de um cartão, cada um deve ser >= R$ 10,00 (RN0034)
@@ -193,8 +181,36 @@ public class ProcessarPagamentoPedidoStrategy implements IStrategy {
                 }
             }
 
-            // RF0038: Registrar pedido com status EM PROCESSAMENTO
-            pedido.setStatus("EM PROCESSAMENTO");
+            // RN0037 e RN0038: Validar pagamento com operadora simulada e definir APROVADA ou REPROVADA
+            if (simulouRecusa) {
+                pedido.setStatus("REPROVADA");
+                return null;
+            }
+
+            // Se aprovado e valor dos cupons superar o total: RN0036 geração de cupom de troca para a diferença
+            if (somaCuponsTroca.compareTo(totalCalculado) > 0) {
+                BigDecimal trocoDiferenca = somaCuponsTroca.subtract(totalCalculado);
+                Cupom novoCupomTroco = new Cupom();
+                novoCupomTroco.setCodigo("TROCA-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
+                novoCupomTroco.setTipo(Cupom.TipoCupom.TROCA);
+                novoCupomTroco.setValor(trocoDiferenca);
+                novoCupomTroco.setAtivo(true);
+                novoCupomTroco.setDataValidade(LocalDate.now().plusYears(1));
+                novoCupomTroco.setDataCadastro(LocalDateTime.now());
+                if (pedido.getCliente() != null && pedido.getCliente().getId() != null) {
+                    novoCupomTroco.setCliente(pedido.getCliente());
+                }
+                entityManager.persist(novoCupomTroco);
+            }
+
+            // Inativar cupons de troca usados apenas quando a compra é aprovada
+            for (Cupom c : cuponsParaInativar) {
+                c.setAtivo(false);
+                entityManager.merge(c);
+            }
+
+            // RN0038: Sistema define APROVADA após validar o pagamento
+            pedido.setStatus("APROVADA");
         }
         return null;
     }

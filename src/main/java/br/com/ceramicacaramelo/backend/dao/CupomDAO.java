@@ -58,6 +58,14 @@ public class CupomDAO implements IDAO {
                 query.setParameter("codigo", cupomFiltro.getCodigo().trim());
                 return (List<EntidadeDominio>) (List<?>) query.getResultList();
             }
+
+            if (cupomFiltro.getCliente() != null && cupomFiltro.getCliente().getId() != null) {
+                TypedQuery<Cupom> query = entityManager.createQuery(
+                    "SELECT c FROM Cupom c WHERE c.cliente.id = :cid ORDER BY c.id DESC", Cupom.class
+                );
+                query.setParameter("cid", cupomFiltro.getCliente().getId());
+                return (List<EntidadeDominio>) (List<?>) query.getResultList();
+            }
         }
 
         return (List<EntidadeDominio>) (List<?>) entityManager.createQuery("SELECT c FROM Cupom c ORDER BY c.id DESC", Cupom.class).getResultList();

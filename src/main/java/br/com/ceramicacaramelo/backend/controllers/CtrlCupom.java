@@ -30,9 +30,19 @@ public class CtrlCupom {
         return ResponseEntity.badRequest().body("Cupom não encontrado.");
     }
 
+    @GetMapping("/cliente/{clienteId}")
+    public ResponseEntity<?> listarPorCliente(@PathVariable Long clienteId) {
+        Cupom filtro = new Cupom();
+        br.com.ceramicacaramelo.backend.domain.Cliente c = new br.com.ceramicacaramelo.backend.domain.Cliente();
+        c.setId(clienteId);
+        filtro.setCliente(c);
+        List<?> resultados = fachada.consultar(filtro);
+        return ResponseEntity.ok(resultados != null ? resultados : List.of());
+    }
+
     @PostMapping("/reset-testes")
     public ResponseEntity<?> resetCuponsTeste() {
-        List<String> codigos = List.of("TROCA-50", "TROCA-15", "TROCA-200", "CARAMELO20", "CARAMELO10", "BEMVINDO10");
+        List<String> codigos = List.of("TROCA-50", "TROCA-15", "TROCA-200", "TROCA-100", "CARAMELO20", "CARAMELO10", "BEMVINDO10");
         for (String cod : codigos) {
             Cupom filtro = new Cupom();
             filtro.setCodigo(cod);
@@ -43,6 +53,20 @@ public class CtrlCupom {
                 fachada.alterar(cupom);
             }
         }
-        return ResponseEntity.ok("Cupons de teste reativados com sucesso.");
+        // Garantir que as peças iniciais tenham estoque suficiente para repetição de testes E2E
+        br.com.ceramicacaramelo.backend.domain.Peca filtroPeca = new br.com.ceramicacaramelo.backend.domain.Peca();
+        List<?> pecas = fachada.consultar(filtroPeca);
+        if (pecas != null) {
+            for (Object obj : pecas) {
+                if (obj instanceof br.com.ceramicacaramelo.backend.domain.Peca peca) {
+                    if (peca.getEstoque() != null && peca.getEstoque() < 10) {
+                        peca.setEstoque(15);
+                        peca.setAtivo(true);
+                        fachada.alterar(peca);
+                    }
+                }
+            }
+        }
+        return ResponseEntity.ok("Cupons e estoques de teste reativados com sucesso.");
     }
 }

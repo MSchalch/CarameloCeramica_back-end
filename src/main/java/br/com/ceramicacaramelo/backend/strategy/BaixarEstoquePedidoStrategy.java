@@ -17,12 +17,20 @@ public class BaixarEstoquePedidoStrategy implements IStrategy {
     @Override
     public String processar(EntidadeDominio entidade) {
         if (entidade instanceof Pedido pedido) {
-            for (ItemPedido item : pedido.getItens()) {
-                Peca peca = entityManager.find(Peca.class, item.getPeca().getId());
-                if (peca != null) {
-                    int novoEstoque = peca.getEstoque() - item.getQuantidade();
-                    peca.setEstoque(Math.max(0, novoEstoque));
-                    entityManager.merge(peca);
+            // RF0053, RN0028: Dar baixa no estoque somente nas compras aprovadas, com status diferente de EM PROCESSAMENTO
+            if (!"APROVADA".equalsIgnoreCase(pedido.getStatus())) {
+                return null;
+            }
+            if (pedido.getItens() != null) {
+                for (ItemPedido item : pedido.getItens()) {
+                    if (item.getPeca() != null && item.getPeca().getId() != null) {
+                        Peca peca = entityManager.find(Peca.class, item.getPeca().getId());
+                        if (peca != null) {
+                            int novoEstoque = peca.getEstoque() - item.getQuantidade();
+                            peca.setEstoque(Math.max(0, novoEstoque));
+                            entityManager.merge(peca);
+                        }
+                    }
                 }
             }
         }

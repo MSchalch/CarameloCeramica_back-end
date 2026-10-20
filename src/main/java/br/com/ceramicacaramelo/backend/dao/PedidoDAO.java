@@ -30,6 +30,9 @@ public class PedidoDAO implements IDAO {
             if (pedido.getItens() != null) {
                 for (var i : pedido.getItens()) {
                     i.setPedido(pedido);
+                    if (i.getQuantidadeTroca() == null) {
+                        i.setQuantidadeTroca(0);
+                    }
                     if (i.getPeca() != null && i.getPeca().getId() != null) {
                         i.setPeca(entityManager.find(br.com.ceramicacaramelo.backend.domain.Peca.class, i.getPeca().getId()));
                     }
@@ -61,7 +64,12 @@ public class PedidoDAO implements IDAO {
     public void alterar(EntidadeDominio entidade) {
         if (entidade instanceof Pedido pedido) {
             if (pedido.getItens() != null) {
-                pedido.getItens().forEach(i -> i.setPedido(pedido));
+                pedido.getItens().forEach(i -> {
+                    i.setPedido(pedido);
+                    if (i.getQuantidadeTroca() == null) {
+                        i.setQuantidadeTroca(0);
+                    }
+                });
             }
             if (pedido.getPagamentos() != null) {
                 pedido.getPagamentos().forEach(p -> p.setPedido(pedido));

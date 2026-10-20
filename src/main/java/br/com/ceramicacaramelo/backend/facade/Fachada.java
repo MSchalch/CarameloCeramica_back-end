@@ -92,14 +92,18 @@ public class Fachada implements IFacade {
 
         rns.put(br.com.ceramicacaramelo.backend.domain.Peca.class.getName(), rnsPeca);
 
-        // Regras de Negócio para Pedidos e Estoque (Baixa de estoque fica fora desta fase)
+        // Regras de Negócio para Pedidos e Estoque (RF0053, RN0028)
         List<IStrategy> rnsSalvarPedido = new ArrayList<>();
         rnsSalvarPedido.add(new br.com.ceramicacaramelo.backend.strategy.ValidarEstoquePedidoStrategy(entityManager));
         rnsSalvarPedido.add(new br.com.ceramicacaramelo.backend.strategy.ProcessarPagamentoPedidoStrategy(entityManager));
+        rnsSalvarPedido.add(new br.com.ceramicacaramelo.backend.strategy.BaixarEstoquePedidoStrategy(entityManager));
+
+        List<IStrategy> rnsAlterarPedido = new ArrayList<>();
+        rnsAlterarPedido.add(new br.com.ceramicacaramelo.backend.strategy.ProcessarTrocaPedidoStrategy(entityManager));
 
         Map<String, List<IStrategy>> rnsPedido = new HashMap<>();
         rnsPedido.put("SALVAR", rnsSalvarPedido);
-        rnsPedido.put("ALTERAR", new ArrayList<>());
+        rnsPedido.put("ALTERAR", rnsAlterarPedido);
         rnsPedido.put("EXCLUIR", new ArrayList<>());
         rnsPedido.put("CONSULTAR", new ArrayList<>());
 

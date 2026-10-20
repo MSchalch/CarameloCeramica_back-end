@@ -62,7 +62,7 @@ public class CtrlDashboard {
 
         // Trocas solicitadas
         TypedQuery<Long> queryTrocas = entityManager.createQuery(
-            "SELECT COUNT(p) FROM Pedido p WHERE p.status IN ('TROCA SOLICITADA', 'TROCA ACEITA', 'TROCA PROCESSADA')",
+            "SELECT COUNT(p) FROM Pedido p WHERE p.status IN ('EM TROCA', 'TROCA AUTORIZADA', 'TROCADO', 'TROCA SOLICITADA', 'TROCA ACEITA', 'TROCA PROCESSADA')",
             Long.class
         );
         Long trocasSolicitadas = queryTrocas.getSingleResult();
