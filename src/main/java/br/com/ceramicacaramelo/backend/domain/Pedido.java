@@ -51,6 +51,10 @@ public class Pedido extends EntidadeDominio {
     @Column(name = "endereco_entrega_id")
     private Long enderecoEntregaId;
 
+    // RF0044: Administrador define na confirmação do recebimento se as peças retornam ao estoque (padrão: true)
+    @Transient
+    private Boolean retornarAoEstoque = true;
+
     @OneToMany(mappedBy = "pedido", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ItemPedido> itens = new ArrayList<>();
 

@@ -47,16 +47,57 @@ public class CtrlPeca {
     @GetMapping
     public ResponseEntity<?> consultar(@RequestParam(required = false) String termo,
                                        @RequestParam(required = false) String categoria,
+                                       @RequestParam(required = false) String tipoArgila,
+                                       @RequestParam(required = false) String tipoEsmalte,
+                                       @RequestParam(required = false) String grupoPrecificacao,
+                                       @RequestParam(required = false) Boolean vaiAoForno,
+                                       @RequestParam(required = false) Boolean vaiAoMicroondas,
                                        @RequestParam(defaultValue = "0") int page,
                                        @RequestParam(defaultValue = "10") int size) {
         Peca pecaFiltro = new Peca();
+        // Resetar defaults booleanos no filtro para não restringir quando não informados (RF0015)
+        pecaFiltro.setVaiAoForno(vaiAoForno);
+        pecaFiltro.setVaiAoMicroondas(vaiAoMicroondas);
+
         if (termo != null && !termo.trim().isEmpty()) {
             pecaFiltro.setNome(termo);
         }
         if (categoria != null && !categoria.trim().isEmpty() && !categoria.equalsIgnoreCase("all")) {
             pecaFiltro.setCategoria(categoria);
         }
+        if (tipoArgila != null && !tipoArgila.trim().isEmpty()) {
+            pecaFiltro.setTipoArgila(tipoArgila);
+        }
+        if (tipoEsmalte != null && !tipoEsmalte.trim().isEmpty()) {
+            pecaFiltro.setTipoEsmalte(tipoEsmalte);
+        }
+        if (grupoPrecificacao != null && !grupoPrecificacao.trim().isEmpty()) {
+            pecaFiltro.setGrupoPrecificacao(grupoPrecificacao);
+        }
         return ResponseEntity.ok(fachada.consultarPaginado(pecaFiltro, page, size));
+    }
+
+    // RF0051, RN0050, RN0051, RN0061, RN0062, RN0064: Entrada em estoque de peça previamente cadastrada
+    @PostMapping("/{id}/entrada-estoque")
+    public ResponseEntity<String> registrarEntradaEstoque(@PathVariable Long id, @RequestBody Peca dadosEntrada) {
+        Peca filtro = new Peca();
+        filtro.setId(id);
+        List<?> resultados = fachada.consultar(filtro);
+        if (resultados == null || resultados.isEmpty()) {
+            return ResponseEntity.badRequest().body("Peça não encontrada para entrada de estoque.");
+        }
+        Peca pecaExistente = (Peca) resultados.get(0);
+        pecaExistente.setQuantidadeEntrada(dadosEntrada.getQuantidadeEntrada());
+        pecaExistente.setFornecedorEntrada(dadosEntrada.getFornecedorEntrada());
+        pecaExistente.setDataEntrada(dadosEntrada.getDataEntrada());
+        if (dadosEntrada.getCusto() != null) {
+            pecaExistente.setCusto(dadosEntrada.getCusto());
+        }
+        String erro = fachada.alterar(pecaExistente);
+        if (erro != null) {
+            return ResponseEntity.badRequest().body(erro);
+        }
+        return ResponseEntity.ok("Entrada de estoque registrada com sucesso (RF0051 / RN0051).");
     }
 
     @GetMapping("/{id}")

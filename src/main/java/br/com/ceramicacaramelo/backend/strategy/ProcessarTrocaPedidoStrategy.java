@@ -124,11 +124,14 @@ public class ProcessarTrocaPedidoStrategy implements IStrategy {
                 }
             }
 
-            // 5. Confirmação do Recebimento da Troca: TROCA AUTORIZADA -> TROCADO (RF0043, RN0042, RF0044, RF0054)
+            // 5. Confirmação do Recebimento da Troca: TROCA AUTORIZADA -> TROCADO (RF0043, RN0042, RF0044, RF0045, RF0054)
             if ("TROCADO".equals(novoStatus) && !statusAntigo.equals("TROCADO")) {
                 if (!statusAntigo.equals("TROCA AUTORIZADA") && !statusAntigo.equals("EM TROCA")) {
                     return "Regra RN0042: O recebimento da troca só pode ser confirmado para pedidos com status TROCA AUTORIZADA (status atual: " + statusAntigo + ").";
                 }
+
+                // RF0044: Administrador define se as peças devolvidas retornam ao estoque (padrão: true)
+                boolean deveRetornarEstoque = pedido.getRetornarAoEstoque() == null || Boolean.TRUE.equals(pedido.getRetornarAoEstoque());
 
                 BigDecimal valorTroca = BigDecimal.ZERO;
                 var itensReferencia = (pedido.getItens() != null && !pedido.getItens().isEmpty())
@@ -154,11 +157,17 @@ public class ProcessarTrocaPedidoStrategy implements IStrategy {
                         BigDecimal unitario = item.getValorUnitario() != null ? item.getValorUnitario() : BigDecimal.ZERO;
                         valorTroca = valorTroca.add(unitario.multiply(BigDecimal.valueOf(qtdTrocada)));
 
-                        // RF0054: Realizar a reentrada dos itens trocados no estoque
-                        if (pecaId != null) {
+                        // RF0044 e RF0054: Realizar a reentrada dos itens trocados no estoque quando definido pelo administrador
+                        if (deveRetornarEstoque && pecaId != null) {
                             Peca pecaNoBanco = entityManager.find(Peca.class, pecaId);
                             if (pecaNoBanco != null) {
-                                pecaNoBanco.setEstoque(pecaNoBanco.getEstoque() + qtdTrocada);
+                                int novoEst = (pecaNoBanco.getEstoque() != null ? pecaNoBanco.getEstoque() : 0) + qtdTrocada;
+                                pecaNoBanco.setEstoque(novoEst);
+                                if (novoEst > 0 && Boolean.FALSE.equals(pecaNoBanco.getAtivo()) && "FORA DE MERCADO".equalsIgnoreCase(pecaNoBanco.getCategoriaInativacao())) {
+                                    pecaNoBanco.setAtivo(true);
+                                    pecaNoBanco.setMotivoAtivacao("Reentrada em estoque por troca (RF0054)");
+                                    pecaNoBanco.setCategoriaAtivacao("REENTRADA_TROCA");
+                                }
                                 entityManager.merge(pecaNoBanco);
                             }
                         }

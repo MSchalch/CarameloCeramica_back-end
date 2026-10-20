@@ -72,14 +72,14 @@ public class Fachada implements IFacade {
 
         // Regras de Negócio para Peças de Cerâmica
         List<IStrategy> rnsSalvarPeca = new ArrayList<>();
-        rnsSalvarPeca.add(new br.com.ceramicacaramelo.backend.strategy.ValidarDadosObrigatoriosPecaStrategy());
+        rnsSalvarPeca.add(new br.com.ceramicacaramelo.backend.strategy.ValidarDadosObrigatoriosPecaStrategy(entityManager));
         rnsSalvarPeca.add(new br.com.ceramicacaramelo.backend.strategy.GerarSkuPecaStrategy());
-        rnsSalvarPeca.add(new br.com.ceramicacaramelo.backend.strategy.CalcularPrecoVendaPecaStrategy());
+        rnsSalvarPeca.add(new br.com.ceramicacaramelo.backend.strategy.CalcularPrecoVendaPecaStrategy(entityManager));
 
         List<IStrategy> rnsAlterarPeca = new ArrayList<>();
         rnsAlterarPeca.add(new br.com.ceramicacaramelo.backend.strategy.ValidarExistenciaPecaStrategy(entityManager));
-        rnsAlterarPeca.add(new br.com.ceramicacaramelo.backend.strategy.ValidarDadosObrigatoriosPecaStrategy());
-        rnsAlterarPeca.add(new br.com.ceramicacaramelo.backend.strategy.CalcularPrecoVendaPecaStrategy());
+        rnsAlterarPeca.add(new br.com.ceramicacaramelo.backend.strategy.ValidarDadosObrigatoriosPecaStrategy(entityManager));
+        rnsAlterarPeca.add(new br.com.ceramicacaramelo.backend.strategy.CalcularPrecoVendaPecaStrategy(entityManager));
 
         List<IStrategy> rnsExcluirPeca = new ArrayList<>();
         rnsExcluirPeca.add(new br.com.ceramicacaramelo.backend.strategy.ValidarExistenciaPecaStrategy(entityManager));

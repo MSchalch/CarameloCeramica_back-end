@@ -26,8 +26,14 @@ public class BaixarEstoquePedidoStrategy implements IStrategy {
                     if (item.getPeca() != null && item.getPeca().getId() != null) {
                         Peca peca = entityManager.find(Peca.class, item.getPeca().getId());
                         if (peca != null) {
-                            int novoEstoque = peca.getEstoque() - item.getQuantidade();
-                            peca.setEstoque(Math.max(0, novoEstoque));
+                            int novoEstoque = Math.max(0, peca.getEstoque() - item.getQuantidade());
+                            peca.setEstoque(novoEstoque);
+                            // RF0013 e RN0016: Inativar peça automaticamente ao zerar estoque, categorizando como FORA DE MERCADO
+                            if (novoEstoque == 0) {
+                                peca.setAtivo(false);
+                                peca.setCategoriaInativacao("FORA DE MERCADO");
+                                peca.setMotivoInativacao("Peça sem estoque inativada automaticamente (RF0013 / RN0016)");
+                            }
                             entityManager.merge(peca);
                         }
                     }

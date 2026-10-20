@@ -79,16 +79,24 @@ public class ProcessarPagamentoPedidoStrategy implements IStrategy {
             // Separar pagamentos de cartão e cupons de troca
             List<PagamentoPedido> pagamentosCartao = new ArrayList<>();
             List<PagamentoPedido> pagamentosCupomTroca = new ArrayList<>();
+            java.util.Set<String> bandeirasPermitidas = java.util.Set.of("VISA", "MASTERCARD", "ELO", "AMEX", "HIPERCARD");
 
             for (PagamentoPedido pag : pedido.getPagamentos()) {
                 if ("CUPOM_TROCA".equalsIgnoreCase(pag.getFormaPagamento())) {
                     pagamentosCupomTroca.add(pag);
                 } else if ("CARTAO".equalsIgnoreCase(pag.getFormaPagamento())) {
                     pagamentosCartao.add(pag);
-                    if (pag.getCartao() != null && pag.getCartao().getNumero() != null) {
-                        String numLimpo = pag.getCartao().getNumero().replaceAll("\\D", "");
-                        if (numLimpo.endsWith("0000")) {
-                            simulouRecusa = true;
+                    if (pag.getCartao() != null) {
+                        if (pag.getCartao().getBandeira() != null && !pag.getCartao().getBandeira().trim().isEmpty()) {
+                            if (!bandeirasPermitidas.contains(pag.getCartao().getBandeira().trim().toUpperCase())) {
+                                return "Regra RN0025: Bandeira de cartão não permitida (" + pag.getCartao().getBandeira() + ").";
+                            }
+                        }
+                        if (pag.getCartao().getNumero() != null) {
+                            String numLimpo = pag.getCartao().getNumero().replaceAll("\\D", "");
+                            if (numLimpo.endsWith("0000")) {
+                                simulouRecusa = true;
+                            }
                         }
                     }
                 } else {
@@ -211,6 +219,20 @@ public class ProcessarPagamentoPedidoStrategy implements IStrategy {
 
             // RN0038: Sistema define APROVADA após validar o pagamento
             pedido.setStatus("APROVADA");
+
+            // RN0027: Cliente recebe ranking numérico com base no volume de compras aprovadas
+            if (pedido.getCliente() != null && pedido.getCliente().getId() != null) {
+                br.com.ceramicacaramelo.backend.domain.Cliente clienteBanco = entityManager.find(
+                        br.com.ceramicacaramelo.backend.domain.Cliente.class,
+                        pedido.getCliente().getId()
+                );
+                if (clienteBanco != null) {
+                    int rankingAtual = clienteBanco.getRanking() != null ? clienteBanco.getRanking() : 0;
+                    int pontosCompra = Math.max(1, totalCalculado.divide(new BigDecimal("50.00"), 0, java.math.RoundingMode.CEILING).intValue());
+                    clienteBanco.setRanking(rankingAtual + pontosCompra);
+                    entityManager.merge(clienteBanco);
+                }
+            }
         }
         return null;
     }

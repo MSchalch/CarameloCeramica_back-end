@@ -42,6 +42,66 @@ public class PecaDAO implements IDAO {
         }
     }
 
+    private void appendFiltros(StringBuilder jpql, Peca pecaFiltro) {
+        if (pecaFiltro.getNome() != null && !pecaFiltro.getNome().trim().isEmpty()) {
+            jpql.append("AND (LOWER(p.nome) LIKE LOWER(CONCAT('%', :termo, '%')) ");
+            jpql.append("OR LOWER(p.sku) LIKE LOWER(CONCAT('%', :termo, '%')) ");
+            jpql.append("OR LOWER(p.categoria) LIKE LOWER(CONCAT('%', :termo, '%')) ");
+            jpql.append("OR LOWER(p.artesaoMarca) LIKE LOWER(CONCAT('%', :termo, '%')) ");
+            jpql.append("OR LOWER(p.tipoArgila) LIKE LOWER(CONCAT('%', :termo, '%')) ");
+            jpql.append("OR LOWER(p.tipoEsmalte) LIKE LOWER(CONCAT('%', :termo, '%')) ");
+            jpql.append("OR LOWER(p.grupoPrecificacao) LIKE LOWER(CONCAT('%', :termo, '%'))) ");
+        }
+
+        if (pecaFiltro.getCategoria() != null && !pecaFiltro.getCategoria().trim().isEmpty()) {
+            jpql.append("AND (LOWER(p.categoria) = LOWER(:cat) OR EXISTS (SELECT c FROM p.categoriasAdicionais c WHERE LOWER(c) = LOWER(:cat))) ");
+        }
+
+        if (pecaFiltro.getTipoArgila() != null && !pecaFiltro.getTipoArgila().trim().isEmpty()) {
+            jpql.append("AND LOWER(p.tipoArgila) LIKE LOWER(CONCAT('%', :argila, '%')) ");
+        }
+
+        if (pecaFiltro.getTipoEsmalte() != null && !pecaFiltro.getTipoEsmalte().trim().isEmpty()) {
+            jpql.append("AND LOWER(p.tipoEsmalte) LIKE LOWER(CONCAT('%', :esmalte, '%')) ");
+        }
+
+        if (pecaFiltro.getGrupoPrecificacao() != null && !pecaFiltro.getGrupoPrecificacao().trim().isEmpty()) {
+            jpql.append("AND LOWER(p.grupoPrecificacao) = LOWER(:grupo) ");
+        }
+
+        if (pecaFiltro.getVaiAoForno() != null) {
+            jpql.append("AND p.vaiAoForno = :forno ");
+        }
+
+        if (pecaFiltro.getVaiAoMicroondas() != null) {
+            jpql.append("AND p.vaiAoMicroondas = :micro ");
+        }
+    }
+
+    private void bindParametros(TypedQuery<?> query, Peca pecaFiltro) {
+        if (pecaFiltro.getNome() != null && !pecaFiltro.getNome().trim().isEmpty()) {
+            query.setParameter("termo", pecaFiltro.getNome());
+        }
+        if (pecaFiltro.getCategoria() != null && !pecaFiltro.getCategoria().trim().isEmpty()) {
+            query.setParameter("cat", pecaFiltro.getCategoria());
+        }
+        if (pecaFiltro.getTipoArgila() != null && !pecaFiltro.getTipoArgila().trim().isEmpty()) {
+            query.setParameter("argila", pecaFiltro.getTipoArgila());
+        }
+        if (pecaFiltro.getTipoEsmalte() != null && !pecaFiltro.getTipoEsmalte().trim().isEmpty()) {
+            query.setParameter("esmalte", pecaFiltro.getTipoEsmalte());
+        }
+        if (pecaFiltro.getGrupoPrecificacao() != null && !pecaFiltro.getGrupoPrecificacao().trim().isEmpty()) {
+            query.setParameter("grupo", pecaFiltro.getGrupoPrecificacao());
+        }
+        if (pecaFiltro.getVaiAoForno() != null) {
+            query.setParameter("forno", pecaFiltro.getVaiAoForno());
+        }
+        if (pecaFiltro.getVaiAoMicroondas() != null) {
+            query.setParameter("micro", pecaFiltro.getVaiAoMicroondas());
+        }
+    }
+
     @Override
     @SuppressWarnings("unchecked")
     public List<EntidadeDominio> consultar(EntidadeDominio entidade) {
@@ -55,29 +115,11 @@ public class PecaDAO implements IDAO {
             }
 
             StringBuilder jpql = new StringBuilder("SELECT p FROM Peca p WHERE 1=1 ");
-
-            if (pecaFiltro.getNome() != null && !pecaFiltro.getNome().trim().isEmpty()) {
-                jpql.append("AND (LOWER(p.nome) LIKE LOWER(CONCAT('%', :termo, '%')) ");
-                jpql.append("OR LOWER(p.sku) LIKE LOWER(CONCAT('%', :termo, '%')) ");
-                jpql.append("OR LOWER(p.categoria) LIKE LOWER(CONCAT('%', :termo, '%')) ");
-                jpql.append("OR LOWER(p.artesaoMarca) LIKE LOWER(CONCAT('%', :termo, '%'))) ");
-            }
-
-            if (pecaFiltro.getCategoria() != null && !pecaFiltro.getCategoria().trim().isEmpty()) {
-                jpql.append("AND LOWER(p.categoria) = LOWER(:cat) ");
-            }
-
+            appendFiltros(jpql, pecaFiltro);
             jpql.append("ORDER BY p.ativo DESC, p.nome ASC");
 
             TypedQuery<Peca> query = entityManager.createQuery(jpql.toString(), Peca.class);
-
-            if (pecaFiltro.getNome() != null && !pecaFiltro.getNome().trim().isEmpty()) {
-                query.setParameter("termo", pecaFiltro.getNome());
-            }
-
-            if (pecaFiltro.getCategoria() != null && !pecaFiltro.getCategoria().trim().isEmpty()) {
-                query.setParameter("cat", pecaFiltro.getCategoria());
-            }
+            bindParametros(query, pecaFiltro);
 
             return (List<EntidadeDominio>) (List<?>) query.getResultList();
         }
@@ -90,35 +132,15 @@ public class PecaDAO implements IDAO {
     public PageDTO<EntidadeDominio> consultarPaginado(EntidadeDominio entidade, int page, int size) {
         if (entidade instanceof Peca pecaFiltro) {
             StringBuilder baseJpql = new StringBuilder("FROM Peca p WHERE 1=1 ");
-
-            if (pecaFiltro.getNome() != null && !pecaFiltro.getNome().trim().isEmpty()) {
-                baseJpql.append("AND (LOWER(p.nome) LIKE LOWER(CONCAT('%', :termo, '%')) ");
-                baseJpql.append("OR LOWER(p.sku) LIKE LOWER(CONCAT('%', :termo, '%')) ");
-                baseJpql.append("OR LOWER(p.categoria) LIKE LOWER(CONCAT('%', :termo, '%')) ");
-                baseJpql.append("OR LOWER(p.artesaoMarca) LIKE LOWER(CONCAT('%', :termo, '%'))) ");
-            }
-
-            if (pecaFiltro.getCategoria() != null && !pecaFiltro.getCategoria().trim().isEmpty()) {
-                baseJpql.append("AND LOWER(p.categoria) = LOWER(:cat) ");
-            }
+            appendFiltros(baseJpql, pecaFiltro);
 
             TypedQuery<Long> countQuery = entityManager.createQuery("SELECT COUNT(p) " + baseJpql.toString(), Long.class);
-            if (pecaFiltro.getNome() != null && !pecaFiltro.getNome().trim().isEmpty()) {
-                countQuery.setParameter("termo", pecaFiltro.getNome());
-            }
-            if (pecaFiltro.getCategoria() != null && !pecaFiltro.getCategoria().trim().isEmpty()) {
-                countQuery.setParameter("cat", pecaFiltro.getCategoria());
-            }
+            bindParametros(countQuery, pecaFiltro);
             long totalElements = countQuery.getSingleResult();
 
             String fetchJpql = "SELECT p " + baseJpql.toString() + "ORDER BY p.ativo DESC, p.nome ASC";
             TypedQuery<Peca> query = entityManager.createQuery(fetchJpql, Peca.class);
-            if (pecaFiltro.getNome() != null && !pecaFiltro.getNome().trim().isEmpty()) {
-                query.setParameter("termo", pecaFiltro.getNome());
-            }
-            if (pecaFiltro.getCategoria() != null && !pecaFiltro.getCategoria().trim().isEmpty()) {
-                query.setParameter("cat", pecaFiltro.getCategoria());
-            }
+            bindParametros(query, pecaFiltro);
 
             query.setFirstResult(page * size);
             query.setMaxResults(size);

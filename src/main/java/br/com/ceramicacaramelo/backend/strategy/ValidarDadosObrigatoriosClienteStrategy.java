@@ -80,6 +80,16 @@ public class ValidarDadosObrigatoriosClienteStrategy implements IStrategy {
                     return "É obrigatório cadastrar pelo menos um endereço de entrega (RN0022).";
                 }
             }
+
+            // RN0024 e RN0025: Validação de cartões de crédito e bandeiras permitidas
+            if (cliente.getCartoes() != null && !cliente.getCartoes().isEmpty()) {
+                java.util.Set<String> bandeirasPermitidas = java.util.Set.of("VISA", "MASTERCARD", "ELO", "AMEX", "HIPERCARD");
+                for (var cartao : cliente.getCartoes()) {
+                    if (cartao.getBandeira() == null || !bandeirasPermitidas.contains(cartao.getBandeira().trim().toUpperCase())) {
+                        return "Regra RN0025: Bandeira de cartão não permitida. Utilize apenas bandeiras cadastradas no sistema (VISA, MASTERCARD, ELO, AMEX, HIPERCARD).";
+                    }
+                }
+            }
         }
         return null;
     }

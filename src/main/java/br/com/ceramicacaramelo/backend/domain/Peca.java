@@ -91,4 +91,17 @@ public class Peca extends EntidadeDominio {
     @CollectionTable(name = "peca_categorias", joinColumns = @JoinColumn(name = "peca_id"))
     @Column(name = "categoria")
     private List<String> categoriasAdicionais = new ArrayList<>();
+
+    // Campos transientes para regras de negócio de Entrada de Estoque (RF0051, RN0050, RN0061, RN0064) e Margem (RN0014)
+    @Transient
+    private Boolean autorizacaoGerente = false;
+
+    @Transient
+    private Integer quantidadeEntrada;
+
+    @Transient
+    private String fornecedorEntrada;
+
+    @Transient
+    private java.time.LocalDate dataEntrada;
 }
