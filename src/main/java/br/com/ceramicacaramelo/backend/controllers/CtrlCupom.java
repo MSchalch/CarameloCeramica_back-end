@@ -62,6 +62,8 @@ public class CtrlCupom {
                     if (peca.getEstoque() != null && peca.getEstoque() < 10) {
                         peca.setEstoque(15);
                         peca.setAtivo(true);
+                        peca.setMotivoAtivacao("Reset automatico de testes");
+                        peca.setCategoriaAtivacao("REPOSICAO_ESTOQUE");
                         fachada.alterar(peca);
                     }
                 }

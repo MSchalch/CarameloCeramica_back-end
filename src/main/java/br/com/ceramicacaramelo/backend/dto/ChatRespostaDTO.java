@@ -15,4 +15,13 @@ import java.util.List;
 public class ChatRespostaDTO {
     private String resposta;
     private List<PecaRecomendadaDTO> itensRecomendados = new ArrayList<>();
+    private String categoriaFoco;
+    private String versaoModelo;
+    private String explicacaoPersonalizacao;
+    private List<String> conteudosSugeridos = new ArrayList<>();
+
+    public ChatRespostaDTO(String resposta, List<PecaRecomendadaDTO> itensRecomendados) {
+        this.resposta = resposta;
+        this.itensRecomendados = itensRecomendados != null ? itensRecomendados : new ArrayList<>();
+    }
 }

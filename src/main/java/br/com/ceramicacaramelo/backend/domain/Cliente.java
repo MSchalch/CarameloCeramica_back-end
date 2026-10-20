@@ -48,6 +48,9 @@ public class Cliente extends EntidadeDominio {
     @Column(nullable = false)
     private Boolean ativo = true;
 
+    @Column(name = "preferencias_estilo", columnDefinition = "TEXT")
+    private String preferenciasEstilo;
+
     @OneToMany(mappedBy = "cliente", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Endereco> enderecos = new ArrayList<>();
 
