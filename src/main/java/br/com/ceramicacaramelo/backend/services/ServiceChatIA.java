@@ -518,31 +518,41 @@ public class ServiceChatIA {
         String argila = normalizar(p.getTipoArgila());
         String esmalte = normalizar(p.getTipoEsmalte());
 
-        if ((msgNorm.contains("vaso") || msgNorm.contains("cachepo") || msgNorm.contains("planta") || msgNorm.contains("flor"))
-                && (cat.contains("vaso") || nome.contains("vaso") || nome.contains("cachepo"))) {
+        boolean pedeVaso = msgNorm.contains("vaso") || msgNorm.contains("cachepo") || msgNorm.contains("planta") || msgNorm.contains("flor");
+        boolean pedeXicara = msgNorm.contains("caneca") || msgNorm.contains("xicara") || msgNorm.contains("cafe") || msgNorm.contains("expresso");
+        boolean pedeBowl = msgNorm.contains("bowl") || msgNorm.contains("tigela") || msgNorm.contains("caldo") || msgNorm.contains("sopa");
+        boolean pedePrato = msgNorm.contains("prato") || msgNorm.contains("jantar");
+        boolean pedeTravessa = msgNorm.contains("travessa") || msgNorm.contains("servir");
+        boolean pedeTerracota = msgNorm.contains("terracota");
+        boolean pedeShino = msgNorm.contains("shino");
+
+        boolean temFiltroTermo = pedeVaso || pedeXicara || pedeBowl || pedePrato || pedeTravessa || pedeTerracota || pedeShino;
+        if (!temFiltroTermo) {
+            return limitePreco != null;
+        }
+
+        if (pedeVaso && (cat.contains("vaso") || nome.contains("vaso") || nome.contains("cachepo"))) {
             return true;
         }
-        if ((msgNorm.contains("caneca") || msgNorm.contains("xicara") || msgNorm.contains("cafe") || msgNorm.contains("expresso"))
-                && (cat.contains("xicara") || nome.contains("caneca") || nome.contains("xicara"))) {
+        if (pedeXicara && (cat.contains("xicara") || nome.contains("caneca") || nome.contains("xicara"))) {
             return true;
         }
-        if ((msgNorm.contains("bowl") || msgNorm.contains("tigela") || msgNorm.contains("caldo") || msgNorm.contains("sopa"))
-                && (cat.contains("bowl") || nome.contains("bowl") || nome.contains("tigela"))) {
+        if (pedeBowl && (cat.contains("bowl") || nome.contains("bowl") || nome.contains("tigela"))) {
             return true;
         }
-        if ((msgNorm.contains("prato") || msgNorm.contains("jantar")) && (cat.contains("prato") || nome.contains("prato"))) {
+        if (pedePrato && (cat.contains("prato") || nome.contains("prato"))) {
             return true;
         }
-        if ((msgNorm.contains("travessa") || msgNorm.contains("servir")) && (cat.contains("travessa") || nome.contains("travessa"))) {
+        if (pedeTravessa && (cat.contains("travessa") || nome.contains("travessa"))) {
             return true;
         }
-        if (msgNorm.contains("terracota") && argila.contains("terracota")) {
+        if (pedeTerracota && argila.contains("terracota")) {
             return true;
         }
-        if (msgNorm.contains("shino") && esmalte.contains("shino")) {
+        if (pedeShino && esmalte.contains("shino")) {
             return true;
         }
-        return limitePreco != null;
+        return false;
     }
 
     private BigDecimal extrairLimitePreco(String msgNorm) {
@@ -879,19 +889,33 @@ public class ServiceChatIA {
         em.createQuery("DELETE FROM ChatFeedback cf WHERE cf.comentario LIKE '%[TESTE-E2E]%' OR cf.perguntaUsuario LIKE '%[TESTE-E2E]%'")
                 .executeUpdate();
 
-        Cliente marina = em.find(Cliente.class, 1L);
+        List<Cliente> marinas = em.createQuery("SELECT c FROM Cliente c WHERE c.email = 'marina.silva@email.com'", Cliente.class)
+                .getResultList();
+        Cliente marina = marinas.isEmpty() ? null : marinas.get(0);
         if (marina != null) {
             marina.setPreferenciasEstilo("Estilo Rústico e Acolhedor; Argila Terracota; Esmalte Caramelo Brilhante; Uso diário para Café da Manhã, Cafés Especiais e Caldos Quentes.");
             em.merge(marina);
         }
-        Cliente lucas = em.find(Cliente.class, 2L);
+
+        List<Cliente> lucasList = em.createQuery("SELECT c FROM Cliente c WHERE c.email = 'lucas.mendes@email.com'", Cliente.class)
+                .getResultList();
+        Cliente lucas = lucasList.isEmpty() ? null : lucasList.get(0);
         if (lucas != null) {
             lucas.setPreferenciasEstilo("Estilo Minimalista Contemporâneo; Argila Arenito e Marfim; Acabamento Shino e Branco Fosco; Jantares Autorais e Decoração Botânica com Vasos.");
             em.merge(lucas);
+
+            // Garante que o histórico de compras de Lucas seja distinto do de Marina (focado em Vasos, Pratos e Travessas)
+            em.createQuery(
+                    "DELETE FROM ItemPedido ip WHERE ip.pedido.cliente.id = :lid AND ip.peca.categoria IN ('Bowls', 'Xícaras')")
+                    .setParameter("lid", lucas.getId())
+                    .executeUpdate();
         }
         em.flush();
 
-        return executarTreinamentoModelo("Reset de massa de testes E2E para apresentação do Chatbot IA");
+        Map<String, Object> resultado = executarTreinamentoModelo("Reset de massa de testes E2E para apresentação do Chatbot IA");
+        if (marina != null) resultado.put("marinaId", marina.getId());
+        if (lucas != null) resultado.put("lucasId", lucas.getId());
+        return resultado;
     }
 
     private List<String> construirExemplosFineTuningJsonl(

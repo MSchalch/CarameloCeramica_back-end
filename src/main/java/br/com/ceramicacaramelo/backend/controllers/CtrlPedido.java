@@ -40,6 +40,7 @@ public class CtrlPedido {
                                        @RequestParam(defaultValue = "0") int page,
                                        @RequestParam(defaultValue = "20") int size) {
         Pedido filtro = new Pedido();
+        filtro.setStatus(null);
         if (clienteId != null) {
             Cliente c = new Cliente();
             c.setId(clienteId);
