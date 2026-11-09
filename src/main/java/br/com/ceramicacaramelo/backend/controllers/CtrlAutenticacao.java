@@ -105,7 +105,7 @@ public class CtrlAutenticacao {
         Usuario novoAdmin = new Usuario();
         novoAdmin.setNome(dto.getNome().trim());
         novoAdmin.setLogin(loginTrim);
-        novoAdmin.setSenha(dto.getSenha().trim());
+        novoAdmin.setSenha(CtrlCliente.criptografarSenha(dto.getSenha().trim()));
         novoAdmin.setPerfil("ADMIN");
         novoAdmin.setAtivo(true);
         novoAdmin.setDataCadastro(LocalDateTime.now());
