@@ -59,6 +59,9 @@ public class CtrlCupom {
         if (pecas != null) {
             for (Object obj : pecas) {
                 if (obj instanceof br.com.ceramicacaramelo.backend.domain.Peca peca) {
+                    if (peca.getNome() != null && peca.getNome().contains("Teste")) {
+                        continue;
+                    }
                     if (peca.getEstoque() != null && peca.getEstoque() < 10) {
                         peca.setEstoque(15);
                         peca.setAtivo(true);

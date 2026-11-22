@@ -56,6 +56,7 @@ public class Pedido extends EntidadeDominio {
     private Boolean retornarAoEstoque = true;
 
     @OneToMany(mappedBy = "pedido", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("id ASC")
     private List<ItemPedido> itens = new ArrayList<>();
 
     @OneToMany(mappedBy = "pedido", cascade = CascadeType.ALL, orphanRemoval = true)

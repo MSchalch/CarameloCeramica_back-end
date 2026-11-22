@@ -112,13 +112,14 @@ public class ProcessarTrocaPedidoStrategy implements IStrategy {
                 if (!statusAntigo.equals("EM TROCA")) {
                     return "Regra RF0041: Apenas pedidos com status EM TROCA podem receber autorização de troca (status atual: " + statusAntigo + ").";
                 }
-                // Preservar quantidades de troca já registradas
+                // Preservar quantidades de troca já registradas (mantendo 0 nos itens não selecionados em troca parcial)
+                boolean algumSalvoNoBanco = mapQtdTrocaBancoPorPeca.values().stream().anyMatch(q -> q > 0);
                 if (pedido.getItens() != null) {
                     for (ItemPedido item : pedido.getItens()) {
                         if (item.getQuantidadeTroca() == null || item.getQuantidadeTroca() == 0) {
                             Long pecaId = item.getPeca() != null ? item.getPeca().getId() : null;
                             int salvo = pecaId != null ? mapQtdTrocaBancoPorPeca.getOrDefault(pecaId, 0) : 0;
-                            item.setQuantidadeTroca(salvo > 0 ? salvo : item.getQuantidade());
+                            item.setQuantidadeTroca(algumSalvoNoBanco ? salvo : item.getQuantidade());
                         }
                     }
                 }
