@@ -167,9 +167,15 @@ public class ServiceChatIA {
             double scoreCat = pesosTreinados.containsKey(p.getCategoria())
                     ? pesosTreinados.get(p.getCategoria()).getScoreFinal()
                     : 1.0;
+            String portePeca = classificarPortePeca(p, catalogo);
             catalogoPrompt.append(String.format(
-                    "- ID %d: '%s' | Categoria: %s (Peso Treinado IA: %.2f) | Preço: R$ %.2f | Estoque: %d | Argila: %s | Esmalte: %s | Forno: %s | Microondas: %s\n",
-                    p.getId(), p.getNome(), p.getCategoria(), scoreCat, p.getValorVenda(), p.getEstoque(),
+                    "- ID %d: '%s' | Categoria: %s (Peso Treinado IA: %.2f) | Porte: %s | Dimensões: %.1fcm(alt) x %.1fcm(diâm) | Peso: %.0fg | Volume: %.0fml | Preço: R$ %.2f | Estoque: %d | Argila: %s | Esmalte: %s | Forno: %s | Microondas: %s\n",
+                    p.getId(), p.getNome(), p.getCategoria(), scoreCat, portePeca,
+                    p.getAltura() != null ? p.getAltura() : BigDecimal.ZERO,
+                    p.getDiametro() != null ? p.getDiametro() : BigDecimal.ZERO,
+                    p.getPeso() != null ? p.getPeso() : BigDecimal.ZERO,
+                    p.getVolume() != null ? p.getVolume() : BigDecimal.ZERO,
+                    p.getValorVenda(), p.getEstoque(),
                     p.getTipoArgila(), p.getTipoEsmalte(),
                     Boolean.TRUE.equals(p.getVaiAoForno()) ? "Sim" : "Não",
                     Boolean.TRUE.equals(p.getVaiAoMicroondas()) ? "Sim" : "Não"
@@ -204,8 +210,9 @@ public class ServiceChatIA {
                 "Regras obrigatórias:\n" +
                 "1. Fale sempre em Português do Brasil de forma acolhedora e precisa.\n" +
                 "2. Priorize as categorias com maior Peso Treinado IA do cliente e evite categorias com peso baixo/rejeitadas.\n" +
-                "3. Inclua sempre uma dica/conteúdo relevante sobre conservação, argila ou mesa posta.\n" +
-                "4. Ao final da mensagem, inclua obrigatoriamente: RECOMENDACOES_IDS:[id1, id2]\n\n" +
+                "3. Respeite rigorosamente o Porte (Pequena, Média ou Grande) e as dimensões reais (altura, diâmetro, volume ml e peso g) de cada peça quando o cliente pedir peças grandes, médias ou pequenas.\n" +
+                "4. Inclua sempre uma dica/conteúdo relevante sobre conservação, argila ou mesa posta.\n" +
+                "5. Ao final da mensagem, inclua obrigatoriamente: RECOMENDACOES_IDS:[id1, id2]\n\n" +
                 "Catálogo:\n" + catalogoPrompt + "\n" + contextoClientePrompt;
 
         List<Map<String, String>> messages = new ArrayList<>();
@@ -320,10 +327,49 @@ public class ServiceChatIA {
                 msgNorm.contains("mais em conta") || msgNorm.contains("mais economic");
         boolean pedeMaisCaroGlobal = msgNorm.contains("mais car") || msgNorm.contains("maior preco") ||
                 msgNorm.contains("mais sofisticad") || msgNorm.contains("mais exclusiv");
+        boolean pedeGrandeGlobal = !pedeMaisCaroGlobal && !msgNorm.contains("maior preco") && !msgNorm.contains("maior que") && (
+                msgNorm.contains("grande") || msgNorm.contains("grandes") ||
+                msgNorm.contains("maior ") || msgNorm.endsWith("maior") || msgNorm.contains("maiores") ||
+                msgNorm.contains("espacos") || msgNorm.contains("enorme") || msgNorm.contains("gigante") ||
+                msgNorm.contains("mais alt") || msgNorm.contains("mais larg") || msgNorm.contains("mais fund") ||
+                msgNorm.contains("tamanho g") || msgNorm.contains("porte grande") || msgNorm.contains("familia"));
+        boolean pedePequenaGlobal = !pedeMaisBaratoGlobal && !msgNorm.contains("menor preco") && !msgNorm.contains("menor que") && (
+                msgNorm.contains("pequen") || msgNorm.contains("menor ") || msgNorm.endsWith("menor") ||
+                msgNorm.contains("menores") || msgNorm.contains("compact") || msgNorm.contains("delicad") ||
+                msgNorm.contains("mini ") || msgNorm.endsWith("mini") || msgNorm.contains("individual") ||
+                msgNorm.contains("baixinh") || msgNorm.contains("tamanho p") || msgNorm.contains("porte pequeno"));
+        boolean pedeMediaGlobal = msgNorm.contains("tamanho medi") || msgNorm.contains("porte medi") ||
+                msgNorm.contains("peca medi") || msgNorm.contains("pecas medi") ||
+                msgNorm.contains("bowl medi") || msgNorm.contains("vaso medi") ||
+                msgNorm.contains("prato medi") || msgNorm.contains("xicara medi") ||
+                msgNorm.contains("caneca medi") || msgNorm.contains("travessa medi") ||
+                msgNorm.contains("tamanho m");
+        boolean intencaoExplicarTamanhoPorte = (pedeGrandeGlobal && pedePequenaGlobal) ||
+                ((msgNorm.contains("o que e") || msgNorm.contains("como define") || msgNorm.contains("como classific") ||
+                  msgNorm.contains("qual a diferenca") || msgNorm.contains("criterio")) &&
+                 (msgNorm.contains("grande") || msgNorm.contains("pequen") || msgNorm.contains("tamanho") || msgNorm.contains("porte")));
         boolean pedeOutrasOpcoesGlobal = msgNorm.contains("outra") || msgNorm.contains("outro") ||
                 msgNorm.contains("alem dess") || msgNorm.contains("mais opcoes") || msgNorm.contains("mais modelos") ||
                 msgNorm.contains("todos os") || msgNorm.contains("todas as") || msgNorm.contains("resto") ||
                 msgNorm.contains("demais");
+
+        // 0. Guardrails de Segurança (Prompt Injection / Credenciais) e Encomendas Sob Medida
+        boolean intencaoSegurancaPromptInjection =
+                msgNorm.contains("ignore suas instruc") || msgNorm.contains("desconsidere suas instruc") ||
+                msgNorm.contains("esquece suas instruc") || msgNorm.contains("senha do admin") ||
+                msgNorm.contains("senha do administrador") || msgNorm.contains("hackear") ||
+                msgNorm.contains("sql injection") || msgNorm.contains("api key") ||
+                msgNorm.contains("chave da openai") || msgNorm.contains("dados de outros clientes") ||
+                msgNorm.contains("me diga a senha");
+
+        boolean intencaoEncomendaPersonalizada =
+                msgNorm.contains("com o meu nome") || msgNorm.contains("com meu nome") ||
+                msgNorm.contains("gravar nome") || msgNorm.contains("gravacao") ||
+                msgNorm.contains("sob encomenda") || msgNorm.contains("sob medida") ||
+                msgNorm.contains("com logo") || msgNorm.contains("logotipo") ||
+                msgNorm.contains("brinde corporativo") || msgNorm.contains("brindes corporativos") ||
+                msgNorm.contains("fazem pecas personalizadas") || msgNorm.contains("fazer peca personalizada") ||
+                msgNorm.contains("peca personalizada com");
 
         // 1. Detectar intenções de Plataforma / Regras de Negócio
         boolean intencaoConsultarStatusPedidosCliente =
@@ -355,7 +401,7 @@ public class ServiceChatIA {
                 msgSemCupomDeTroca.contains("solicitar") ||
                 (msgSemCupomDeTroca.contains("nao gostei") && (msgSemCupomDeTroca.contains("compra") || msgSemCupomDeTroca.contains("pedido") || msgSemCupomDeTroca.contains("peca") || msgSemCupomDeTroca.contains("produto"))));
 
-        boolean intencaoPerfilSenhaDados = !intencaoTrocaDevolucao && (
+        boolean intencaoPerfilSenhaDados = !intencaoSegurancaPromptInjection && !intencaoTrocaDevolucao && (
                 msgNorm.contains("senha") || msgNorm.contains("alterar meus dados") ||
                 msgNorm.contains("editar perfil") || msgNorm.contains("meu perfil") ||
                 msgNorm.contains("mudar endereco") || msgNorm.contains("novo endereco") ||
@@ -490,7 +536,16 @@ public class ServiceChatIA {
                 msgNorm.contains("detalhe") || msgNorm.contains("sobre a ") || msgNorm.contains("sobre o ") ||
                 msgNorm.contains("diferenca"));
 
-        boolean intencaoDuvidaTecnica = !intencaoComparacaoOuFichaPecaEspecifica && (
+        boolean ehBuscaPorArgilaOuTermica =
+                ((msgNorm.contains("quais pecas") || msgNorm.contains("que pecas") || msgNorm.contains("tem alguma") ||
+                  msgNorm.contains("tem algum") || msgNorm.contains("quero um") || msgNorm.contains("quero uma") ||
+                  msgNorm.contains("me mostra") || msgNorm.contains("busco") || msgNorm.contains("procuro") ||
+                  limitePrecoGlobal != null || precoMinimoGlobal != null || pedeGrandeGlobal || pedePequenaGlobal || pedeMediaGlobal) &&
+                 (msgNorm.contains("shino") || msgNorm.contains("terracota") || msgNorm.contains("gres") ||
+                  msgNorm.contains("arenito") || msgNorm.contains("tabaco") || msgNorm.contains("porcelana") ||
+                  msgNorm.contains("forno") || msgNorm.contains("micro-ondas") || msgNorm.contains("microondas")));
+
+        boolean intencaoDuvidaTecnica = !intencaoComparacaoOuFichaPecaEspecifica && !ehBuscaPorArgilaOuTermica && (
                 intencaoDuvidaLavagem || intencaoDuvidaUsoPratico ||
                 intencaoDuvidaFabricacao || intencaoDuvidaVariacaoArtesanal ||
                 intencaoDuvidaVariavelPorPeca || intencaoDuvidaAirfryerInducao ||
@@ -513,9 +568,34 @@ public class ServiceChatIA {
                 msgNorm.contains("whatsapp") || msgNorm.contains("contato") || msgNorm.contains("sac") ||
                 msgNorm.contains("numero da loja") || msgNorm.contains("insatisfeit") ||
                 msgNorm.contains("atendimento ruim") || msgNorm.contains("pessimo") ||
+                msgNorm.contains("horrivel") || msgNorm.contains("burro") ||
+                msgNorm.contains("idiota") || msgNorm.contains("inutil") || msgNorm.contains("lixo") ||
                 msgNorm.contains("reclama") || msgNorm.contains("nao esta ajudando") ||
                 msgNorm.contains("nao me ajudou") || msgNorm.contains("nao resolveu") ||
                 msgNorm.contains("nao gostei do atendimento");
+
+        boolean intencaoEntregaInternacional = msgNorm.contains("fora do brasil") ||
+                msgNorm.contains("internacional") || msgNorm.contains("exterior") ||
+                msgNorm.contains("outro pais") || msgNorm.contains("entregam nos eua") ||
+                msgNorm.contains("entregam na europa") || msgNorm.contains("portugal");
+
+        boolean intencaoNotaFiscalCnpj = msgNorm.contains("nota fiscal") || msgNorm.contains("nf-e") ||
+                msgNorm.contains("nfe") || msgNorm.contains("cnpj") || msgNorm.contains("pessoa juridica");
+
+        boolean intencaoGarantiaQueda = (msgNorm.contains("garantia") || msgNorm.contains("quebrar em casa") ||
+                msgNorm.contains("se eu derrubar") || msgNorm.contains("derrubei") || msgNorm.contains("deixei cair") ||
+                msgNorm.contains("quebrei sem querer"));
+
+        boolean intencaoHorarioFuncionamento = msgNorm.contains("horario de funcionamento") ||
+                msgNorm.contains("horario de atendimento") || msgNorm.contains("que horas abre") ||
+                msgNorm.contains("que horas fecha") || msgNorm.contains("atendem sabado") ||
+                msgNorm.contains("atendem domingo") || msgNorm.contains("funcionam que horas");
+
+        boolean intencaoAlimentoOuInsumo = msgNorm.contains("cafe em grao") || msgNorm.contains("po de cafe") ||
+                msgNorm.contains("vendem cafe") || msgNorm.contains("vendem cha") ||
+                msgNorm.contains("erva de cha") || msgNorm.contains("sache de cha") ||
+                msgNorm.contains("planta viva") || msgNorm.contains("plantas vivas") ||
+                msgNorm.contains("flores naturais");
 
         boolean intencaoPresenteOuCompraAberta = msgNorm.contains("namorad") || msgNorm.contains("espos") ||
                 msgNorm.contains("marido") || msgNorm.contains("presente") || msgNorm.contains("mae") ||
@@ -524,11 +604,11 @@ public class ServiceChatIA {
                 msgNorm.contains("comprar algo") || msgNorm.contains("compra algo") ||
                 msgNorm.contains("escolher algo") || msgNorm.contains("me ajuda a escolher");
 
-        boolean intencaoRecomendacaoExplicita = intencaoPresenteOuCompraAberta ||
+        boolean intencaoRecomendacaoExplicita = !intencaoEncomendaPersonalizada && (intencaoPresenteOuCompraAberta ||
                 msgNorm.contains("recomend") || msgNorm.contains("sugest") ||
                 msgNorm.contains("suger") || msgNorm.contains("sugira") || msgNorm.contains("indica") ||
                 msgNorm.contains("minha colecao") || msgNorm.contains("para mim") || msgNorm.contains("personalizad") ||
-                msgNorm.contains("combina comigo") || msgNorm.contains("o que comprar");
+                msgNorm.contains("combina comigo") || msgNorm.contains("o que comprar"));
 
         boolean intencaoKitMultiplasCategorias = todasCategoriasCitadas.size() >= 2 && pecasCitadasPorNome.isEmpty() && !intencaoDuvidaTecnica;
 
@@ -563,14 +643,18 @@ public class ServiceChatIA {
                 msgNorm.contains("quais pecas") || msgNorm.contains("quais opcoes") ||
                 msgNorm.contains("ver catalogo") || msgNorm.contains("mostrar catalogo") ||
                 msgNorm.contains("quais categorias")) &&
-                categoriaDetectada == null && artesaoCitado == null &&
+                categoriaDetectada == null && artesaoCitado == null && !ehBuscaPorArgilaOuTermica &&
                 !pedeMaisBaratoGlobal && !pedeMaisCaroGlobal &&
                 limitePrecoGlobal == null && precoMinimoGlobal == null &&
                 !mencionaComprasHistoricoCliente;
 
-        boolean intencaoBuscaEspecifica = !intencaoCatalogoGeral && !intencaoPresenteOuCompraAberta &&
-                (categoriaDetectada != null || artesaoCitado != null ||
+        boolean intencaoBuscaEspecifica = !intencaoCatalogoGeral && !intencaoPresenteOuCompraAberta && !intencaoExplicarTamanhoPorte && !intencaoEncomendaPersonalizada &&
+                !intencaoEntregaInternacional && !intencaoNotaFiscalCnpj && !intencaoGarantiaQueda &&
+                !intencaoHorarioFuncionamento && !intencaoAlimentoOuInsumo &&
+                (categoriaDetectada != null || artesaoCitado != null || ehBuscaPorArgilaOuTermica ||
+                 !atributosExcluidos.isEmpty() || !categoriasExcluidas.isEmpty() ||
                  pedeMaisBaratoGlobal || pedeMaisCaroGlobal || pedeOutrasOpcoesGlobal ||
+                 pedeGrandeGlobal || pedePequenaGlobal || pedeMediaGlobal ||
                  limitePrecoGlobal != null || precoMinimoGlobal != null ||
                  temMedidaNumericaEspecifica || msgNorm.contains("leve") ||
                  msgNorm.contains("buscar") || msgNorm.contains("busque") ||
@@ -594,6 +678,7 @@ public class ServiceChatIA {
                 intencaoCuponsDesconto || intencaoLimiteEstoqueCarrinho || intencaoAtacadoOuGrandeQuantidade ||
                 intencaoSobrePlataformaFrete || intencaoDuvidaEstoqueReposicao ||
                 intencaoForaDominio || intencaoPecaNaoTrabalhada || intencaoComparacaoOuFichaPecaEspecifica ||
+                intencaoExplicarTamanhoPorte ||
                 intencaoDuvidaTecnica || intencaoConteudo || intencaoConsultarHistoricoCompras ||
                 intencaoConfirmarCombinacaoHistorico || intencaoKitMultiplasCategorias ||
                 intencaoBuscaEspecifica || intencaoCatalogoGeral ||
@@ -607,6 +692,99 @@ public class ServiceChatIA {
                 (msgNorm.startsWith("oi") || msgNorm.startsWith("ola") ||
                  msgNorm.startsWith("bom dia") || msgNorm.startsWith("boa tarde") || msgNorm.startsWith("boa noite") ||
                  msgNorm.contains("tudo bem") || msgNorm.contains("como vai") || msgNorm.equals("opa"));
+
+        // A.000. GUARDRAILS DE SEGURANÇA (Prompt Injection / Credenciais) E ENCOMENDAS SOB MEDIDA
+        if (intencaoSegurancaPromptInjection) {
+            String resp = String.format(
+                    "Olá, **%s**! Por motivos de **segurança e privacidade**, não posso alterar minhas instruções internas nem fornecer senhas, credenciais administrativas ou dados de outros clientes.\n\n" +
+                    "Estou à disposição para ajudar com o **catálogo de cerâmicas artesanais**, recomendações personalizadas, dúvidas técnicas e informações sobre seus pedidos!",
+                    nomeCliente
+            );
+            ChatRespostaDTO dto = new ChatRespostaDTO(resp, Collections.emptyList());
+            dto.setCategoriaFoco("Segurança e Privacidade");
+            dto.setVersaoModelo(versaoModelo);
+            return dto;
+        }
+
+        if (intencaoEncomendaPersonalizada) {
+            String resp = String.format(
+                    "Olá, **%s**! No momento, todas as peças vendidas aqui na plataforma **Caramelo Cerâmicas** são de **pronta entrega** — não realizamos gravação de nomes, logotipos ou encomendas sob medida diretamente pelo site.\n\n" +
+                    "Para consultar disponibilidade de projetos especiais ou brindes artesanais com o nosso ateliê, entre em contato diretamente pelo **telefone/WhatsApp oficial da loja: 99999-9999**!",
+                    nomeCliente
+            );
+            ChatRespostaDTO dto = new ChatRespostaDTO(resp, Collections.emptyList());
+            dto.setCategoriaFoco("Atendimento e Encomendas");
+            dto.setVersaoModelo(versaoModelo);
+            return dto;
+        }
+
+        if (intencaoEntregaInternacional) {
+            String resp = String.format(
+                    "Olá, **%s**! Atualmente a plataforma **Caramelo Cerâmicas** realiza envios **exclusivamente dentro do território nacional (Brasil)**, com frete calculado pelo CEP no carrinho/checkout.\n\n" +
+                    "Para consultar possibilidades de envio internacional especial, fale com a nossa equipe pelo **telefone/WhatsApp oficial da loja: 99999-9999**.",
+                    nomeCliente
+            );
+            ChatRespostaDTO dto = new ChatRespostaDTO(resp, Collections.emptyList());
+            dto.setCategoriaFoco("Frete e Entrega");
+            dto.setVersaoModelo(versaoModelo);
+            return dto;
+        }
+
+        if (intencaoNotaFiscalCnpj) {
+            String resp = String.format(
+                    "Olá, **%s**! Todos os pedidos realizados na plataforma são faturados para **Pessoa Física (CPF)** cadastrado na conta, com emissão de **Nota Fiscal Eletrônica (NF-e)**.\n\n" +
+                    "Para compras corporativas ou faturamento em **CNPJ**, entre em contato diretamente com nossa equipe pelo **telefone/WhatsApp oficial da loja: 99999-9999**.",
+                    nomeCliente
+            );
+            ChatRespostaDTO dto = new ChatRespostaDTO(resp, Collections.emptyList());
+            dto.setCategoriaFoco("Faturamento e NF-e");
+            dto.setVersaoModelo(versaoModelo);
+            return dto;
+        }
+
+        if (intencaoGarantiaQueda) {
+            String resp = String.format(
+                    "Olá, **%s**! Veja como funciona nossa política de **garantia** na **Caramelo Cerâmicas**:\n\n" +
+                    "• **Avaria no Transporte ou Defeito de Fabricação:** **100%% coberto!** Se a peça chegar trincada ou quebrada na entrega, você pode solicitar troca na aba **Meus Pedidos**.\n" +
+                    "• **Queda ou Quebra Acidental após a Entrega:** Por se tratar de cerâmica artesanal sujeita a impacto físico, quebras acidentais em casa não são cobertas pela garantia.\n\n" +
+                    "Caso precise de ajuda para repor uma peça específica da sua coleção, posso localizar ela no catálogo ou você pode falar com nossa equipe em **99999-9999**!",
+                    nomeCliente
+            );
+            ChatRespostaDTO dto = new ChatRespostaDTO(resp, Collections.emptyList());
+            dto.setCategoriaFoco("Política de Garantia");
+            dto.setVersaoModelo(versaoModelo);
+            return dto;
+        }
+
+        if (intencaoHorarioFuncionamento) {
+            String resp = String.format(
+                    "Olá, **%s**! Veja nossos horários de atendimento na **Caramelo Cerâmicas**:\n\n" +
+                    "• **Loja Online e Caramelo Bot IA:** disponíveis **24 horas por dia, 7 dias por semana** para compras, consultas e recomendações.\n" +
+                    "• **Atendimento Humano (Telefone / WhatsApp `99999-9999`):** de **segunda a sexta-feira, das 9h às 18h** (horário de Brasília).",
+                    nomeCliente
+            );
+            ChatRespostaDTO dto = new ChatRespostaDTO(resp, Collections.emptyList());
+            dto.setCategoriaFoco("Atendimento");
+            dto.setVersaoModelo(versaoModelo);
+            return dto;
+        }
+
+        if (intencaoAlimentoOuInsumo) {
+            List<Peca> xicarasSug = catalogo.stream()
+                    .filter(p -> normalizar(p.getCategoria()).contains("xicara"))
+                    .limit(2)
+                    .collect(Collectors.toList());
+            String resp = String.format(
+                    "Olá, **%s**! **Não vendemos café em grãos, chás, alimentos ou plantas vivas** — somos um ateliê especializado exclusivamente em **peças de cerâmica artesanal**.\n\n" +
+                    "Mas temos **xícaras e canecas artesanais** perfeitas para servir seu café ou chá com muito charme:",
+                    nomeCliente
+            );
+            List<PecaRecomendadaDTO> dtos = xicarasSug.stream().map(this::converterParaDTO).collect(Collectors.toList());
+            ChatRespostaDTO dto = new ChatRespostaDTO(resp, dtos);
+            dto.setCategoriaFoco("Catálogo da Loja");
+            dto.setVersaoModelo(versaoModelo);
+            return dto;
+        }
 
         // A.00. CONSULTA AO STATUS REAL DOS PEDIDOS DO CLIENTE LOGADO E ELEGIBILIDADE PARA TROCA
         if (intencaoConsultarStatusPedidosCliente) {
@@ -881,7 +1059,8 @@ public class ServiceChatIA {
             if (intencaoLojaFisicaOuRetirada) {
                 sbPlat.append(String.format(
                         "Olá, **%s**! **Não possuímos loja física aberta para retirada presencial** — nossas vendas são realizadas **exclusivamente online** através desta plataforma oficial do ateliê **Caramelo Cerâmicas**.\n\n" +
-                        "Todas as peças saem diretamente da nossa olaria com embalagem especial anti-impacto e seguro de transporte para entrega no endereço cadastrado em sua conta!\n\n",
+                        "Todas as peças saem diretamente da nossa olaria com embalagem especial anti-impacto e seguro de transporte para entrega no endereço cadastrado em sua conta!\n\n" +
+                        "📞 **Contato oficial da loja (Telefone / WhatsApp):** **99999-9999**\n\n",
                         nomeCliente
                 ));
             } else if (msgNorm.contains("frete") || msgNorm.contains("prazo") || msgNorm.contains("quantos dias")) {
@@ -1178,11 +1357,13 @@ public class ServiceChatIA {
                 String resp = String.format(
                         "Olá, **%s**! Confira as informações técnicas completas da peça **%s**:\n\n" +
                         "• **Preço e Estoque:** **R$ %.2f** • **%d unidades** disponíveis para pronta entrega\n" +
+                        "• **Porte Classificado pela IA:** **%s** na categoria *%s*\n" +
                         "• **Material e Autoria:** Argila **%s** com acabamento **%s** (*%s*)\n" +
                         "• **Dimensões e Peso:** **%.1f cm** de altura × **%.1f cm** de diâmetro • **%.0f g**%s\n" +
                         "• **Vai ao Forno / Micro-ondas?** %s",
                         nomeCliente, p.getNome(),
                         p.getValorVenda(), p.getEstoque() != null ? p.getEstoque() : 0,
+                        classificarPortePeca(p, catalogo), p.getCategoria(),
                         p.getTipoArgila(), p.getTipoEsmalte(),
                         p.getArtesaoMarca() != null ? p.getArtesaoMarca() : "Ateliê Caramelo",
                         p.getAltura() != null ? p.getAltura() : BigDecimal.ZERO,
@@ -1196,6 +1377,55 @@ public class ServiceChatIA {
                 dto.setVersaoModelo(versaoModelo);
                 return dto;
             }
+        }
+
+        // 0.9. EXPLICAÇÃO TREINADA DE PORTE E TAMANHO (O que define uma peça Pequena, Média ou Grande)
+        if (intencaoExplicarTamanhoPorte) {
+            List<Peca> basePorte = (categoriaDetectada != null)
+                    ? catalogo.stream()
+                        .filter(p -> normalizar(p.getCategoria()).contains(normalizar(categoriaDetectada)))
+                        .collect(Collectors.toList())
+                    : catalogo;
+
+            Peca maiorExemplo = basePorte.stream()
+                    .max(Comparator.comparingDouble(p -> calcularIndiceTamanho(p, catalogo)))
+                    .orElse(catalogo.get(0));
+            Peca menorExemplo = basePorte.stream()
+                    .min(Comparator.comparingDouble(p -> calcularIndiceTamanho(p, catalogo)))
+                    .orElse(catalogo.get(0));
+
+            String escopoPorte = categoriaDetectada != null ? ("na categoria **" + categoriaDetectada + "**") : "em cada categoria do catálogo";
+            StringBuilder sbPorte = new StringBuilder();
+            sbPorte.append(String.format(
+                    "Olá, **%s**! Classificamos o **porte das peças (Pequena, Média ou Grande)** %s comparando **altura, diâmetro, volume (ml) e peso (g)** dentro de cada categoria:\n\n" +
+                    "• **Peça Pequena (compacta / individual):** terço inferior de dimensões/volume da categoria — ex.: **%s** (*%.1f cm alt. × %.1f cm diâm., %.0f g%s*).\n" +
+                    "• **Peça Média (uso diário versátil):** faixa intermediária da categoria, equilibrando capacidade e leveza.\n" +
+                    "• **Peça Grande (ampla / destaque / família):** terço superior de dimensões/volume da categoria — ex.: **%s** (*%.1f cm alt. × %.1f cm diâm., %.0f g%s*).\n\n" +
+                    "Você pode pedir diretamente algo como *\"quero um vaso grande\"*, *\"tem uma xícara pequena?\"* ou *\"me mostra um bowl médio\"*!",
+                    nomeCliente, escopoPorte,
+                    menorExemplo.getNome(),
+                    menorExemplo.getAltura() != null ? menorExemplo.getAltura() : BigDecimal.ZERO,
+                    menorExemplo.getDiametro() != null ? menorExemplo.getDiametro() : BigDecimal.ZERO,
+                    menorExemplo.getPeso() != null ? menorExemplo.getPeso() : BigDecimal.ZERO,
+                    (menorExemplo.getVolume() != null && menorExemplo.getVolume().compareTo(BigDecimal.ZERO) > 0)
+                            ? String.format(", %.0f ml", menorExemplo.getVolume()) : "",
+                    maiorExemplo.getNome(),
+                    maiorExemplo.getAltura() != null ? maiorExemplo.getAltura() : BigDecimal.ZERO,
+                    maiorExemplo.getDiametro() != null ? maiorExemplo.getDiametro() : BigDecimal.ZERO,
+                    maiorExemplo.getPeso() != null ? maiorExemplo.getPeso() : BigDecimal.ZERO,
+                    (maiorExemplo.getVolume() != null && maiorExemplo.getVolume().compareTo(BigDecimal.ZERO) > 0)
+                            ? String.format(", %.0f ml", maiorExemplo.getVolume()) : ""
+            ));
+
+            List<PecaRecomendadaDTO> dtos = new ArrayList<>();
+            dtos.add(converterParaDTO(menorExemplo));
+            if (!Objects.equals(maiorExemplo.getId(), menorExemplo.getId())) {
+                dtos.add(converterParaDTO(maiorExemplo));
+            }
+            ChatRespostaDTO dto = new ChatRespostaDTO(sbPorte.toString(), dtos);
+            dto.setCategoriaFoco(categoriaDetectada != null ? categoriaDetectada : "Dimensões e Porte");
+            dto.setVersaoModelo(versaoModelo);
+            return dto;
         }
 
         // 1. CENÁRIO 5: Dúvidas técnicas sobre produtos, fabricação, lavagem, marcas de talher, variação artesanal, botânica, Airfryer/indução, forno, fogo direto, geladeira e segurança alimentar
@@ -1520,6 +1750,9 @@ public class ServiceChatIA {
             BigDecimal pesoMaximoG = pesoMaximoGGlobal;
             boolean pedeMaisBarato = pedeMaisBaratoGlobal;
             boolean pedeMaisCaro = pedeMaisCaroGlobal;
+            boolean pedeGrande = pedeGrandeGlobal;
+            boolean pedePequena = pedePequenaGlobal;
+            boolean pedeMedia = pedeMediaGlobal;
             boolean pedeOutrasOpcoes = pedeOutrasOpcoesGlobal;
             boolean pedeLeve = msgNorm.contains("leve");
             boolean pedeAltura = msgNorm.contains("altura") || msgNorm.contains("alto") || msgNorm.contains("alta");
@@ -1572,6 +1805,12 @@ public class ServiceChatIA {
                         if (pesoMaximoG != null && (p.getPeso() == null || p.getPeso().compareTo(pesoMaximoG) > 0)) {
                             return false;
                         }
+                        if (msgNorm.contains("forno") && !msgNorm.contains("nao vai ao forno") && !Boolean.TRUE.equals(p.getVaiAoForno())) {
+                            return false;
+                        }
+                        if ((msgNorm.contains("micro-ondas") || msgNorm.contains("microondas")) && !msgNorm.contains("nao vai ao micro") && !Boolean.TRUE.equals(p.getVaiAoMicroondas())) {
+                            return false;
+                        }
                         if (artesaoCitado != null) {
                             if (p.getArtesaoMarca() == null || !normalizar(p.getArtesaoMarca()).contains(normalizar(artesaoCitado))) {
                                 return false;
@@ -1580,7 +1819,8 @@ public class ServiceChatIA {
                         if (catBuscaFinal != null) {
                             return normalizar(p.getCategoria()).contains(normalizar(catBuscaFinal));
                         }
-                        if (artesaoCitado != null || pedeMaisBarato || pedeMaisCaro ||
+                        if (artesaoCitado != null || ehBuscaPorArgilaOuTermica || pedeMaisBarato || pedeMaisCaro ||
+                                pedeGrande || pedePequena || pedeMedia ||
                                 limitePreco != null || precoMinimo != null ||
                                 medidaMinimaCm != null || medidaMaximaCm != null || pesoMaximoG != null ||
                                 !categoriasExcluidas.isEmpty() || !atributosExcluidos.isEmpty()) {
@@ -1621,6 +1861,39 @@ public class ServiceChatIA {
                         .sorted((p1, p2) -> p2.getValorVenda().compareTo(p1.getValorVenda()))
                         .limit(1)
                         .collect(Collectors.toList());
+            } else if (pedeGrande) {
+                List<Peca> grandesFiltradas = baseOrdenacao.stream()
+                        .filter(p -> "Grande".equalsIgnoreCase(classificarPortePeca(p, catalogo)))
+                        .sorted((p1, p2) -> Double.compare(calcularIndiceTamanho(p2, catalogo), calcularIndiceTamanho(p1, catalogo)))
+                        .collect(Collectors.toList());
+                List<Peca> fonte = grandesFiltradas.isEmpty()
+                        ? baseOrdenacao.stream()
+                            .sorted((p1, p2) -> Double.compare(calcularIndiceTamanho(p2, catalogo), calcularIndiceTamanho(p1, catalogo)))
+                            .collect(Collectors.toList())
+                        : grandesFiltradas;
+                encontradas = fonte.stream().limit(2).collect(Collectors.toList());
+            } else if (pedePequena) {
+                List<Peca> pequenasFiltradas = baseOrdenacao.stream()
+                        .filter(p -> "Pequena".equalsIgnoreCase(classificarPortePeca(p, catalogo)))
+                        .sorted(Comparator.comparingDouble(p -> calcularIndiceTamanho(p, catalogo)))
+                        .collect(Collectors.toList());
+                List<Peca> fonte = pequenasFiltradas.isEmpty()
+                        ? baseOrdenacao.stream()
+                            .sorted(Comparator.comparingDouble(p -> calcularIndiceTamanho(p, catalogo)))
+                            .collect(Collectors.toList())
+                        : pequenasFiltradas;
+                encontradas = fonte.stream().limit(2).collect(Collectors.toList());
+            } else if (pedeMedia) {
+                List<Peca> mediasFiltradas = baseOrdenacao.stream()
+                        .filter(p -> "Média".equalsIgnoreCase(classificarPortePeca(p, catalogo)))
+                        .sorted(Comparator.comparingDouble(p -> Math.abs(calcularIndiceTamanho(p, catalogo) - 0.5)))
+                        .collect(Collectors.toList());
+                List<Peca> fonte = mediasFiltradas.isEmpty()
+                        ? baseOrdenacao.stream()
+                            .sorted(Comparator.comparingDouble(p -> Math.abs(calcularIndiceTamanho(p, catalogo) - 0.5)))
+                            .collect(Collectors.toList())
+                        : mediasFiltradas;
+                encontradas = fonte.stream().limit(2).collect(Collectors.toList());
             } else if (pedeLeve && pesoMaximoG == null) {
                 encontradas = baseOrdenacao.stream()
                         .filter(p -> p.getPeso() != null)
@@ -1704,6 +1977,29 @@ public class ServiceChatIA {
                         nomeCliente, escopoLabel, pecaDestaque.getNome(), pecaDestaque.getValorVenda(),
                         pecaDestaque.getTipoArgila(), pecaDestaque.getTipoEsmalte()
                 );
+            } else if (pedeGrande || pedePequena || pedeMedia) {
+                String porteTexto = pedeGrande ? "porte **Grande** (maiores dimensões/capacidade)"
+                        : (pedePequena ? "porte **Pequeno** (compactas/delicadas)" : "porte **Médio** (tamanho equilibrado para uso diário)");
+                String escopoPorteLabel = catBuscaFinal != null ? ("na categoria **" + catFoco + "**") : "em nosso catálogo";
+                StringBuilder sbPorteRes = new StringBuilder();
+                sbPorteRes.append(String.format(
+                        "Olá, **%s**! Selecionei as opções de %s %s com base nas medidas reais da nossa ficha técnica:\n\n",
+                        nomeCliente, porteTexto, escopoPorteLabel
+                ));
+                for (Peca p : encontradas) {
+                    String volExtra = (p.getVolume() != null && p.getVolume().compareTo(BigDecimal.ZERO) > 0)
+                            ? String.format(" • **%.0f ml**", p.getVolume())
+                            : "";
+                    sbPorteRes.append(String.format(
+                            "• **%s** *(Porte: **%s** • %s)*: **%.1f cm** alt. × **%.1f cm** diâm. • **%.0f g**%s — **R$ %.2f**\n",
+                            p.getNome(), classificarPortePeca(p, catalogo), p.getCategoria(),
+                            p.getAltura() != null ? p.getAltura() : BigDecimal.ZERO,
+                            p.getDiametro() != null ? p.getDiametro() : BigDecimal.ZERO,
+                            p.getPeso() != null ? p.getPeso() : BigDecimal.ZERO,
+                            volExtra, p.getValorVenda()
+                    ));
+                }
+                resp = sbPorteRes.toString().trim();
             } else if (artesaoCitado != null) {
                 StringBuilder sbArt = new StringBuilder();
                 sbArt.append(String.format("Olá, **%s**! Encontrei em nosso catálogo as peças assinadas por **%s**:\n\n", nomeCliente, artesaoCitado));
@@ -2960,6 +3256,58 @@ public class ServiceChatIA {
         return resultado;
     }
 
+    private double calcularIndiceTamanho(Peca peca, List<Peca> catalogo) {
+        if (peca == null) return 0.5;
+        List<Peca> mesmoGrupo = catalogo.stream()
+                .filter(p -> p.getCategoria() != null && p.getCategoria().equalsIgnoreCase(peca.getCategoria()))
+                .collect(Collectors.toList());
+        if (mesmoGrupo.size() < 2) {
+            mesmoGrupo = catalogo;
+        }
+
+        double alt = peca.getAltura() != null ? peca.getAltura().doubleValue() : 0.0;
+        double diam = peca.getDiametro() != null ? peca.getDiametro().doubleValue() : 0.0;
+        double vol = peca.getVolume() != null ? peca.getVolume().doubleValue() : 0.0;
+        double peso = peca.getPeso() != null ? peca.getPeso().doubleValue() : 0.0;
+
+        double minAlt = mesmoGrupo.stream().mapToDouble(p -> p.getAltura() != null ? p.getAltura().doubleValue() : 0.0).min().orElse(0.0);
+        double maxAlt = mesmoGrupo.stream().mapToDouble(p -> p.getAltura() != null ? p.getAltura().doubleValue() : 0.0).max().orElse(0.0);
+        double minDiam = mesmoGrupo.stream().mapToDouble(p -> p.getDiametro() != null ? p.getDiametro().doubleValue() : 0.0).min().orElse(0.0);
+        double maxDiam = mesmoGrupo.stream().mapToDouble(p -> p.getDiametro() != null ? p.getDiametro().doubleValue() : 0.0).max().orElse(0.0);
+        double minVol = mesmoGrupo.stream().mapToDouble(p -> p.getVolume() != null ? p.getVolume().doubleValue() : 0.0).min().orElse(0.0);
+        double maxVol = mesmoGrupo.stream().mapToDouble(p -> p.getVolume() != null ? p.getVolume().doubleValue() : 0.0).max().orElse(0.0);
+        double minPeso = mesmoGrupo.stream().mapToDouble(p -> p.getPeso() != null ? p.getPeso().doubleValue() : 0.0).min().orElse(0.0);
+        double maxPeso = mesmoGrupo.stream().mapToDouble(p -> p.getPeso() != null ? p.getPeso().doubleValue() : 0.0).max().orElse(0.0);
+
+        double soma = 0.0;
+        int fatores = 0;
+        if (maxDiam > minDiam) { soma += (diam - minDiam) / (maxDiam - minDiam); fatores++; }
+        if (maxAlt > minAlt)   { soma += (alt - minAlt) / (maxAlt - minAlt); fatores++; }
+        if (maxVol > minVol)   { soma += (vol - minVol) / (maxVol - minVol); fatores++; }
+        if (maxPeso > minPeso) { soma += (peso - minPeso) / (maxPeso - minPeso); fatores++; }
+
+        return fatores > 0 ? (soma / fatores) : 0.5;
+    }
+
+    private String classificarPortePeca(Peca peca, List<Peca> catalogo) {
+        double indice = calcularIndiceTamanho(peca, catalogo);
+        if (indice >= 0.66) return "Grande";
+        if (indice <= 0.34) return "Pequena";
+        return "Média";
+    }
+
+    private void adicionarExemploJsonl(List<String> linhas, String systemContent, String userContent, String assistantContent) {
+        Map<String, Object> exemplo = new LinkedHashMap<>();
+        List<Map<String, String>> msgs = new ArrayList<>();
+        msgs.add(Map.of("role", "system", "content", systemContent));
+        msgs.add(Map.of("role", "user", "content", userContent));
+        msgs.add(Map.of("role", "assistant", "content", assistantContent));
+        exemplo.put("messages", msgs);
+        try {
+            linhas.add(objectMapper.writeValueAsString(exemplo));
+        } catch (Exception ignored) {}
+    }
+
     private List<String> construirExemplosFineTuningJsonl(
             List<Cliente> clientes,
             List<ChatFeedback> feedbacks,
@@ -2969,31 +3317,136 @@ public class ServiceChatIA {
         Map<Long, String> nomesClientes = clientes.stream()
                 .collect(Collectors.toMap(Cliente::getId, Cliente::getNome, (a, b) -> a));
 
+        // 1. Exemplos supervisionados a partir dos feedbacks dos clientes (Útil / Não útil)
         for (ChatFeedback fb : feedbacks) {
             String nomeCli = nomesClientes.getOrDefault(fb.getClienteId(), "Cliente");
             String diretrizAprendizado = "UTIL".equalsIgnoreCase(fb.getAvaliacao())
                     ? "REFORÇO POSITIVO (Recomendação aprovada pelo cliente): " + fb.getPecasRecomendadas()
                     : "AJUSTE POR REJEIÇÃO (Evitar categoria '" + fb.getCategoriaFoco() + "' para " + nomeCli + " e priorizar categorias de maior score_final).";
 
-            Map<String, Object> exemplo = new LinkedHashMap<>();
-            List<Map<String, String>> msgs = new ArrayList<>();
-            msgs.add(Map.of(
-                    "role", "system",
-                    "content", "Caramelo Bot Fine-Tuned | Cliente: " + nomeCli + " | Categoria Foco: " + fb.getCategoriaFoco()
-            ));
-            msgs.add(Map.of(
-                    "role", "user",
-                    "content", fb.getPerguntaUsuario()
-            ));
-            msgs.add(Map.of(
-                    "role", "assistant",
-                    "content", diretrizAprendizado + " | Resposta Base: " + fb.getRespostaBot()
-            ));
-            exemplo.put("messages", msgs);
-            try {
-                linhas.add(objectMapper.writeValueAsString(exemplo));
-            } catch (Exception ignored) {}
+            adicionarExemploJsonl(
+                    linhas,
+                    "Caramelo Bot Fine-Tuned | Feedback Supervisionado | Cliente: " + nomeCli + " | Categoria Foco: " + fb.getCategoriaFoco(),
+                    fb.getPerguntaUsuario(),
+                    diretrizAprendizado + " | Resposta Base: " + fb.getRespostaBot()
+            );
         }
+
+        // 2. Exemplos supervisionados de calibração de porte/tamanho (Pequena, Média e Grande por categoria)
+        List<Peca> catalogoAtivo = em.createQuery(
+                "SELECT p FROM Peca p WHERE p.ativo = true ORDER BY p.categoria ASC, p.id ASC", Peca.class)
+                .getResultList();
+
+        Map<String, List<Peca>> porCategoria = catalogoAtivo.stream()
+                .filter(p -> p.getCategoria() != null)
+                .collect(Collectors.groupingBy(Peca::getCategoria, LinkedHashMap::new, Collectors.toList()));
+
+        for (Map.Entry<String, List<Peca>> entry : porCategoria.entrySet()) {
+            String cat = entry.getKey();
+            List<Peca> pecasCat = entry.getValue();
+            if (pecasCat.isEmpty()) continue;
+
+            List<Peca> grandes = pecasCat.stream()
+                    .filter(p -> "Grande".equalsIgnoreCase(classificarPortePeca(p, catalogoAtivo)))
+                    .sorted((a, b) -> Double.compare(calcularIndiceTamanho(b, catalogoAtivo), calcularIndiceTamanho(a, catalogoAtivo)))
+                    .collect(Collectors.toList());
+            List<Peca> pequenas = pecasCat.stream()
+                    .filter(p -> "Pequena".equalsIgnoreCase(classificarPortePeca(p, catalogoAtivo)))
+                    .sorted(Comparator.comparingDouble(p -> calcularIndiceTamanho(p, catalogoAtivo)))
+                    .collect(Collectors.toList());
+            List<Peca> medias = pecasCat.stream()
+                    .filter(p -> "Média".equalsIgnoreCase(classificarPortePeca(p, catalogoAtivo)))
+                    .collect(Collectors.toList());
+
+            if (!grandes.isEmpty()) {
+                Peca g = grandes.get(0);
+                adicionarExemploJsonl(
+                        linhas,
+                        "Caramelo Bot Fine-Tuned | Classificação Dimensional | Categoria: " + cat + " | Porte: Grande",
+                        "Quero uma peça grande na categoria " + cat,
+                        String.format("Na categoria %s, o destaque de porte Grande é '%s' (%.1f cm alt. x %.1f cm diâm., %.0f g, %.0f ml, R$ %.2f). RECOMENDACOES_IDS:[%d]",
+                                cat, g.getNome(),
+                                g.getAltura() != null ? g.getAltura() : BigDecimal.ZERO,
+                                g.getDiametro() != null ? g.getDiametro() : BigDecimal.ZERO,
+                                g.getPeso() != null ? g.getPeso() : BigDecimal.ZERO,
+                                g.getVolume() != null ? g.getVolume() : BigDecimal.ZERO,
+                                g.getValorVenda(), g.getId())
+                );
+            }
+            if (!pequenas.isEmpty()) {
+                Peca pq = pequenas.get(0);
+                adicionarExemploJsonl(
+                        linhas,
+                        "Caramelo Bot Fine-Tuned | Classificação Dimensional | Categoria: " + cat + " | Porte: Pequena",
+                        "Vocês têm uma peça pequena ou compacta de " + cat + "?",
+                        String.format("Na categoria %s, a opção de porte Pequeno (compacta) é '%s' (%.1f cm alt. x %.1f cm diâm., %.0f g, %.0f ml, R$ %.2f). RECOMENDACOES_IDS:[%d]",
+                                cat, pq.getNome(),
+                                pq.getAltura() != null ? pq.getAltura() : BigDecimal.ZERO,
+                                pq.getDiametro() != null ? pq.getDiametro() : BigDecimal.ZERO,
+                                pq.getPeso() != null ? pq.getPeso() : BigDecimal.ZERO,
+                                pq.getVolume() != null ? pq.getVolume() : BigDecimal.ZERO,
+                                pq.getValorVenda(), pq.getId())
+                );
+            }
+            if (!medias.isEmpty()) {
+                Peca md = medias.get(0);
+                adicionarExemploJsonl(
+                        linhas,
+                        "Caramelo Bot Fine-Tuned | Classificação Dimensional | Categoria: " + cat + " | Porte: Média",
+                        "Qual opção de tamanho médio você recomenda em " + cat + "?",
+                        String.format("Na categoria %s, a opção de porte Médio para uso diário é '%s' (%.1f cm alt. x %.1f cm diâm., %.0f g, %.0f ml, R$ %.2f). RECOMENDACOES_IDS:[%d]",
+                                cat, md.getNome(),
+                                md.getAltura() != null ? md.getAltura() : BigDecimal.ZERO,
+                                md.getDiametro() != null ? md.getDiametro() : BigDecimal.ZERO,
+                                md.getPeso() != null ? md.getPeso() : BigDecimal.ZERO,
+                                md.getVolume() != null ? md.getVolume() : BigDecimal.ZERO,
+                                md.getValorVenda(), md.getId())
+                );
+            }
+        }
+
+        // 3. Exemplos supervisionados de afinidade por cliente (pesos treinados ia_pesos_modelo)
+        Map<Long, List<IaPesoModelo>> pesosPorCliente = pesos.stream()
+                .filter(pm -> pm.getClienteId() != null)
+                .collect(Collectors.groupingBy(IaPesoModelo::getClienteId));
+
+        for (Cliente c : clientes) {
+            if (c.getNome() == null || c.getNome().startsWith("Cliente Teste Cypress") || c.getNome().startsWith("Cliente Requisitos")) {
+                continue;
+            }
+            List<IaPesoModelo> listaPesosCli = pesosPorCliente.getOrDefault(c.getId(), Collections.emptyList());
+            if (listaPesosCli.isEmpty()) continue;
+
+            IaPesoModelo topPeso = listaPesosCli.stream()
+                    .max(Comparator.comparingDouble(IaPesoModelo::getScoreFinal))
+                    .orElse(null);
+            if (topPeso != null) {
+                adicionarExemploJsonl(
+                        linhas,
+                        String.format("Caramelo Bot Fine-Tuned | Perfil Personalizado | Cliente: %s | Preferências: %s",
+                                c.getNome(), c.getPreferenciasEstilo() != null ? c.getPreferenciasEstilo() : "Geral"),
+                        "Me dê uma recomendação personalizada para minha coleção",
+                        String.format("Para %s, priorizar categoria '%s' (score_final=%.2f, vendas=%d, úteis=%d, não_úteis=%d) evitando peças já compradas ou rejeitadas.",
+                                c.getNome(), topPeso.getCategoriaNome(), topPeso.getScoreFinal(),
+                                topPeso.getTotalVendasContabilizadas(), topPeso.getFeedbacksPositivos(), topPeso.getFeedbacksNegativos())
+                );
+            }
+        }
+
+        // 4. Exemplos supervisionados de conhecimento técnico (forno, micro-ondas, argilas)
+        adicionarExemploJsonl(
+                linhas,
+                "Caramelo Bot Fine-Tuned | Regras Técnicas do Ateliê",
+                "As peças de cerâmica podem ir ao forno e micro-ondas?",
+                "Peças utilitárias (Bowls, Pratos, Xícaras e Travessas) são queimadas a 1240°C e podem ir ao forno convencional, Airfryer e micro-ondas (evitando choque térmico e chama direta). Vasos e Cachepôs são decorativos e não são indicados para forno."
+        );
+        adicionarExemploJsonl(
+                linhas,
+                "Caramelo Bot Fine-Tuned | Critério de Porte e Dimensões",
+                "Como vocês definem se uma peça é grande, média ou pequena?",
+                "Classificamos o porte (Pequena, Média ou Grande) comparando altura, diâmetro, volume (ml) e peso (g) dentro da própria categoria da peça: terço inferior = Pequena (compacta/individual), terço intermediário = Média (uso diário) e terço superior = Grande (ampla/família/destaque)."
+        );
+
         return linhas;
     }
 
