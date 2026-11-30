@@ -127,6 +127,10 @@ public class ServiceChatIA {
             } catch (Exception e) {
                 System.err.println("Aviso ao carregar contexto treinado do cliente: " + e.getMessage());
             }
+        } else if (requisicao.getNomeUsuario() != null && !requisicao.getNomeUsuario().isBlank()) {
+            // Quando logado como Administrador (ou visitante nomeado) sem clienteId, trata como um cliente comum pelo nome
+            cliente = new Cliente();
+            cliente.setNome(requisicao.getNomeUsuario().trim());
         }
 
         String versaoModelo = obterVersaoAtualModelo();

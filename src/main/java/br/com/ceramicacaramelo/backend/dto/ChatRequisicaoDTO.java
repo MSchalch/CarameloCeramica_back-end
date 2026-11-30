@@ -15,5 +15,6 @@ import java.util.List;
 public class ChatRequisicaoDTO {
     private String mensagem;
     private Long clienteId;
+    private String nomeUsuario;
     private List<ChatMensagemDTO> historico = new ArrayList<>();
 }
