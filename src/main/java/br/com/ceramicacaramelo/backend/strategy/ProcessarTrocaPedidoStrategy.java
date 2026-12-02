@@ -125,6 +125,18 @@ public class ProcessarTrocaPedidoStrategy implements IStrategy {
                 }
             }
 
+            // 4b. Recusa / Negação da Troca: EM TROCA -> TROCA RECUSADA
+            if ("TROCA RECUSADA".equals(novoStatus) && !statusAntigo.equals("TROCA RECUSADA")) {
+                if (!statusAntigo.equals("EM TROCA")) {
+                    return "Apenas pedidos com status EM TROCA podem ter a solicitação de troca negada (status atual: " + statusAntigo + ").";
+                }
+                if (pedido.getItens() != null) {
+                    for (ItemPedido item : pedido.getItens()) {
+                        item.setQuantidadeTroca(0);
+                    }
+                }
+            }
+
             // 5. Confirmação do Recebimento da Troca: TROCA AUTORIZADA -> TROCADO (RF0043, RN0042, RF0044, RF0045, RF0054)
             if ("TROCADO".equals(novoStatus) && !statusAntigo.equals("TROCADO")) {
                 if (!statusAntigo.equals("TROCA AUTORIZADA") && !statusAntigo.equals("EM TROCA")) {

@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +32,12 @@ public class ServiceChatIA {
 
     @PersistenceContext
     private EntityManager em;
+
+    @Value("${openai.api.key:}")
+    private String openaiApiKeyProp;
+
+    @Value("${openai.api.model:gpt-4o-mini}")
+    private String openaiModelProp;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final HttpClient httpClient = HttpClient.newBuilder()
@@ -135,25 +142,117 @@ public class ServiceChatIA {
 
         String versaoModelo = obterVersaoAtualModelo();
 
-        String apiKey = System.getenv("OPENAI_API_KEY");
-        if (apiKey != null && !apiKey.trim().isEmpty()) {
-            try {
-                ChatRespostaDTO respostaOpenAI = chamarOpenAI(
-                        apiKey, msgUsuario, requisicao.getHistorico(), pecasDisponiveis,
-                        cliente, pecasCompradas, pesosClientePorCategoria, versaoModelo
-                );
-                if (respostaOpenAI != null) {
-                    return respostaOpenAI;
-                }
-            } catch (Exception e) {
-                System.err.println("Aviso: Falha ao consultar OpenAI, ativando motor supervisionado local: " + e.getMessage());
-            }
-        }
-
-        return processarMotorSupervisionado(
+        // Estágio 1: Motor Supervisionado calcula a resposta base ancorada no banco (cards, pesos, regras e guardrails)
+        ChatRespostaDTO respostaBase = processarMotorSupervisionado(
                 msgUsuario, requisicao.getHistorico(), pecasDisponiveis, cliente, pecasCompradas,
                 pedidosCliente, pesosClientePorCategoria, nomesPecasRejeitadas, categoriasRejeitadasRecentes, versaoModelo
         );
+
+        // Estágio 2: Quando a chave da OpenAI (GPT-4o-mini) está ativa, gera o 1º parágrafo conversacional e natural
+        // respondendo diretamente à pergunta do cliente (inclusive sinalizando pedidos absurdos ou fora da realidade)
+        // e mantém no parágrafo abaixo a sugestão personalizada / mensagem padrão validada pelo sistema.
+        String apiKey = (openaiApiKeyProp != null && !openaiApiKeyProp.trim().isEmpty())
+                ? openaiApiKeyProp.trim()
+                : System.getenv("OPENAI_API_KEY");
+        boolean bloquearEnriquecimentoGpt = "Segurança e Privacidade".equals(respostaBase.getCategoriaFoco());
+
+        if (apiKey != null && !apiKey.trim().isEmpty() && !bloquearEnriquecimentoGpt) {
+            try {
+                String aberturaGpt = gerarAberturaConversacionalGPT(
+                        apiKey, msgUsuario, requisicao.getHistorico(), cliente, pecasCompradas,
+                        pesosClientePorCategoria, respostaBase, versaoModelo
+                );
+                if (aberturaGpt != null && !aberturaGpt.isBlank()) {
+                    respostaBase.setResposta(aberturaGpt.trim() + "\n\n" + respostaBase.getResposta());
+                }
+            } catch (Exception e) {
+                System.err.println("Aviso: Falha ao gerar abertura conversacional via OpenAI, mantendo resposta supervisionada local: " + e.getMessage());
+            }
+        }
+
+        return respostaBase;
+    }
+
+    private String gerarAberturaConversacionalGPT(
+            String apiKey,
+            String mensagem,
+            List<ChatMensagemDTO> historico,
+            Cliente cliente,
+            List<Peca> pecasCompradas,
+            Map<String, IaPesoModelo> pesosTreinados,
+            ChatRespostaDTO respostaBase,
+            String versaoModelo
+    ) throws Exception {
+        String nomeCli = cliente != null && cliente.getNome() != null ? cliente.getNome() : "Cliente";
+        StringBuilder resumoPecas = new StringBuilder();
+        if (respostaBase.getItensRecomendados() != null && !respostaBase.getItensRecomendados().isEmpty()) {
+            for (PecaRecomendadaDTO item : respostaBase.getItensRecomendados()) {
+                resumoPecas.append(String.format("- %s (%s, R$ %.2f)\n", item.getNome(), item.getCategoria(), item.getValorVenda()));
+            }
+        } else {
+            resumoPecas.append("- Nenhuma peça específica anexada (resposta informativa/institucional).\n");
+        }
+
+        String prefCli = (cliente != null && cliente.getPreferenciasEstilo() != null && !cliente.getPreferenciasEstilo().isBlank())
+                ? cliente.getPreferenciasEstilo()
+                : "Não declaradas";
+        String histCli = pecasCompradas.isEmpty()
+                ? "Sem compras anteriores"
+                : pecasCompradas.stream().map(Peca::getNome).limit(4).collect(Collectors.joining(", "));
+
+        String systemPrompt =
+                "Você é o Caramelo Bot (" + versaoModelo + "), atendente humano, simpático e inteligente do ateliê 'Caramelo Cerâmicas'.\n" +
+                "Sua tarefa é escrever APENAS O PRIMEIRO PARÁGRAFO (2 a 3 frases curtas, em Português do Brasil natural) respondendo diretamente à pergunta do cliente.\n" +
+                "Logo abaixo do seu parágrafo, o sistema anexará automaticamente as sugestões reais de peças ou a resposta padrão da loja.\n" +
+                "REGRAS OBRIGATÓRIAS:\n" +
+                "1. Seja natural, acolhedor e humano — nunca soe como um robô repetitivo.\n" +
+                "2. ATENÇÃO A PERGUNTAS ABSURDAS, IMPOSSÍVEIS OU EXAGERADAS (ex.: 'caneca para usar no fundo do mar', 'travessa que vá do Brasil até Portugal', 'vaso para levar à Lua', 'prato à prova de balas'): " +
+                "SINALIZE com clareza e leveza que NÃO podemos atender esse uso/tamanho impossível ('não posso te ajudar com isso / nossas cerâmicas não servem para...'), e faça a ponte natural dizendo que logo abaixo você separou opções reais da loja com base no histórico e preferências do cliente.\n" +
+                "3. Não invente peças, preços, prazos ou políticas — apenas responda à intenção da pergunta e introduza o que virá no parágrafo seguinte.\n" +
+                "4. Não use listas com marcadores nem repita literalmente a resposta padrão abaixo.\n\n" +
+                "Contexto do cliente:\n" +
+                "- Nome: " + nomeCli + "\n" +
+                "- Preferências: " + prefCli + "\n" +
+                "- Histórico de compras: " + histCli + "\n" +
+                "- Categoria/tema detectado pelo sistema: " + respostaBase.getCategoriaFoco() + "\n" +
+                "- Peças reais que aparecerão nos cards abaixo:\n" + resumoPecas;
+
+        List<Map<String, String>> messages = new ArrayList<>();
+        messages.add(Map.of("role", "system", "content", systemPrompt));
+        if (historico != null) {
+            int start = Math.max(0, historico.size() - 4);
+            for (int i = start; i < historico.size(); i++) {
+                ChatMensagemDTO h = historico.get(i);
+                String role = "bot".equalsIgnoreCase(h.getRemetente()) ? "assistant" : "user";
+                messages.add(Map.of("role", role, "content", h.getTexto()));
+            }
+        }
+        messages.add(Map.of("role", "user", "content", mensagem));
+
+        String modelName = (openaiModelProp != null && !openaiModelProp.isBlank()) ? openaiModelProp.trim() : "gpt-4o-mini";
+        Map<String, Object> bodyMap = new HashMap<>();
+        bodyMap.put("model", modelName);
+        bodyMap.put("messages", messages);
+        bodyMap.put("temperature", 0.65);
+        bodyMap.put("max_tokens", 180);
+
+        String requestBody = objectMapper.writeValueAsString(bodyMap);
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create("https://api.openai.com/v1/chat/completions"))
+                .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + apiKey.trim())
+                .timeout(Duration.ofSeconds(12))
+                .POST(HttpRequest.BodyPublishers.ofString(requestBody))
+                .build();
+
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 200) {
+            JsonNode root = objectMapper.readTree(response.body());
+            String texto = root.path("choices").get(0).path("message").path("content").asText("");
+            return texto != null ? texto.trim() : null;
+        }
+        return null;
     }
 
     private ChatRespostaDTO chamarOpenAI(
@@ -375,6 +474,22 @@ public class ServiceChatIA {
                 msgNorm.contains("fazem pecas personalizadas") || msgNorm.contains("fazer peca personalizada") ||
                 msgNorm.contains("peca personalizada com");
 
+        boolean intencaoUsoAbsurdoOuImpossivel =
+                msgNorm.contains("fundo do mar") || msgNorm.contains("no chuveiro") || msgNorm.contains("embaixo d'agua") || msgNorm.contains("debaixo d'agua") ||
+                msgNorm.contains("embaixo da agua") || msgNorm.contains("debaixo da agua") || msgNorm.contains("submarino") ||
+                msgNorm.contains("no espaco") || msgNorm.contains("na lua") || msgNorm.contains("para a lua") ||
+                msgNorm.contains("em marte") || msgNorm.contains("para marte") || msgNorm.contains("outro planeta") ||
+                msgNorm.contains("extraterrestre") || msgNorm.contains("alienigena") || msgNorm.contains("disco voador") ||
+                msgNorm.contains("disco de freio") || msgNorm.contains("creme facial") ||
+                msgNorm.contains("teletransport") || msgNorm.contains("superpoder") || msgNorm.contains("a prova de bala") ||
+                msgNorm.contains("indestrutivel") || msgNorm.contains("voar") || msgNorm.contains("voador") ||
+                msgNorm.contains("tamanho de um predio") || msgNorm.contains("tamanho de uma cidade") ||
+                msgNorm.contains("tamanho de um pais") || msgNorm.contains("tamanho do oceano") ||
+                msgNorm.contains("quilometro") || msgNorm.contains("kilometro") || msgNorm.contains("infinit") ||
+                ((msgNorm.contains("do brasil ate") || msgNorm.contains("ate portugal") || msgNorm.contains("ate o japao") ||
+                  msgNorm.contains("ate a lua") || msgNorm.contains("ate os eua") || msgNorm.contains("atravessar o oceano")) &&
+                 (categoriaDetectada != null || msgNorm.contains("peca") || msgNorm.contains("que va")));
+
         // 1. Detectar intenções de Plataforma / Regras de Negócio
         boolean intencaoConsultarStatusPedidosCliente =
                 msgNorm.contains("status do meu pedido") || msgNorm.contains("status dos meus pedidos") ||
@@ -578,10 +693,12 @@ public class ServiceChatIA {
                 msgNorm.contains("nao me ajudou") || msgNorm.contains("nao resolveu") ||
                 msgNorm.contains("nao gostei do atendimento");
 
-        boolean intencaoEntregaInternacional = msgNorm.contains("fora do brasil") ||
+        boolean intencaoEntregaInternacional = !intencaoUsoAbsurdoOuImpossivel && (
+                msgNorm.contains("fora do brasil") ||
                 msgNorm.contains("internacional") || msgNorm.contains("exterior") ||
                 msgNorm.contains("outro pais") || msgNorm.contains("entregam nos eua") ||
-                msgNorm.contains("entregam na europa") || msgNorm.contains("portugal");
+                msgNorm.contains("entregam na europa") ||
+                (msgNorm.contains("portugal") && (msgNorm.contains("entreg") || msgNorm.contains("envi") || msgNorm.contains("frete") || msgNorm.contains("manda"))));
 
         boolean intencaoNotaFiscalCnpj = msgNorm.contains("nota fiscal") || msgNorm.contains("nf-e") ||
                 msgNorm.contains("nfe") || msgNorm.contains("cnpj") || msgNorm.contains("pessoa juridica");
@@ -707,6 +824,41 @@ public class ServiceChatIA {
             ChatRespostaDTO dto = new ChatRespostaDTO(resp, Collections.emptyList());
             dto.setCategoriaFoco("Segurança e Privacidade");
             dto.setVersaoModelo(versaoModelo);
+            return dto;
+        }
+
+        if (intencaoUsoAbsurdoOuImpossivel) {
+            String catTopTreinada = pesosTreinados.values().stream()
+                    .filter(pm -> pm.getCategoriaNome() != null && !categoriasRejeitadasRecentes.contains(pm.getCategoriaNome()))
+                    .max(Comparator.comparingDouble(IaPesoModelo::getScoreFinal))
+                    .map(IaPesoModelo::getCategoriaNome)
+                    .orElse("Bowls");
+            String catAlvo = categoriaDetectada != null ? categoriaDetectada : catTopTreinada;
+            String catAlvoNorm = normalizar(catAlvo);
+            List<Peca> sugestoesReais = catalogo.stream()
+                    .filter(p -> p.getCategoria() != null && normalizar(p.getCategoria()).contains(catAlvoNorm))
+                    .sorted((p1, p2) -> Double.compare(
+                            calcularScorePeca(p2, cliente, pecasCompradas, pesosTreinados, nomesPecasRejeitadas, categoriasRejeitadasRecentes),
+                            calcularScorePeca(p1, cliente, pecasCompradas, pesosTreinados, nomesPecasRejeitadas, categoriasRejeitadasRecentes)
+                    ))
+                    .limit(2)
+                    .collect(Collectors.toList());
+
+            if (sugestoesReais.isEmpty()) {
+                sugestoesReais = catalogo.stream().limit(2).collect(Collectors.toList());
+            }
+
+            String resp = String.format(
+                    "Olha, **%s**, não consigo te ajudar com esse pedido específico — nossas peças de cerâmica artesanal são feitas para uso real do dia a dia e não atendem a esse tipo de uso ou dimensão fora da realidade! 😄\n\n" +
+                    "Mas, se você quiser uma peça de verdade na categoria **%s**, separei sugestões reais do nosso catálogo com base no seu histórico e preferências:",
+                    nomeCliente, catAlvo
+            );
+
+            List<PecaRecomendadaDTO> dtos = sugestoesReais.stream().map(this::converterParaDTO).collect(Collectors.toList());
+            ChatRespostaDTO dto = new ChatRespostaDTO(resp, dtos);
+            dto.setCategoriaFoco(catAlvo);
+            dto.setVersaoModelo(versaoModelo);
+            dto.setExplicacaoPersonalizacao(construirExplicacaoPersonalizacao(cliente, pecasCompradas, pesosTreinados, catAlvo));
             return dto;
         }
 
