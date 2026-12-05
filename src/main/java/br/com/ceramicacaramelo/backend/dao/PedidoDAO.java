@@ -120,11 +120,47 @@ public class PedidoDAO implements IDAO {
     @Override
     @SuppressWarnings("unchecked")
     public PageDTO<EntidadeDominio> consultarPaginado(EntidadeDominio entidade, int page, int size) {
-        List<EntidadeDominio> pedidos = consultar(entidade);
-        int total = pedidos.size();
-        int from = Math.min(page * size, total);
-        int to = Math.min(from + size, total);
-        List<EntidadeDominio> sub = pedidos.subList(from, to);
-        return new PageDTO<>(sub, total, size, page);
+        if (entidade instanceof Pedido pedidoFiltro) {
+            if (pedidoFiltro.getId() != null) {
+                Pedido p = entityManager.find(Pedido.class, pedidoFiltro.getId());
+                List<EntidadeDominio> list = p != null ? (List<EntidadeDominio>) (List<?>) List.of(p) : List.of();
+                return new PageDTO<>(list, list.size(), size, page);
+            }
+
+            if (pedidoFiltro.getCliente() != null && pedidoFiltro.getCliente().getId() != null) {
+                Long cid = pedidoFiltro.getCliente().getId();
+                long total = entityManager.createQuery(
+                        "SELECT COUNT(p) FROM Pedido p WHERE p.cliente.id = :cid", Long.class)
+                        .setParameter("cid", cid).getSingleResult();
+                List<Pedido> sub = entityManager.createQuery(
+                        "SELECT p FROM Pedido p WHERE p.cliente.id = :cid ORDER BY p.id DESC", Pedido.class)
+                        .setParameter("cid", cid)
+                        .setFirstResult(page * size)
+                        .setMaxResults(size)
+                        .getResultList();
+                return new PageDTO<>((List<EntidadeDominio>) (List<?>) sub, total, size, page);
+            }
+
+            if (pedidoFiltro.getStatus() != null && !pedidoFiltro.getStatus().trim().isEmpty()) {
+                String st = pedidoFiltro.getStatus();
+                long total = entityManager.createQuery(
+                        "SELECT COUNT(p) FROM Pedido p WHERE p.status = :st", Long.class)
+                        .setParameter("st", st).getSingleResult();
+                List<Pedido> sub = entityManager.createQuery(
+                        "SELECT p FROM Pedido p WHERE p.status = :st ORDER BY p.id DESC", Pedido.class)
+                        .setParameter("st", st)
+                        .setFirstResult(page * size)
+                        .setMaxResults(size)
+                        .getResultList();
+                return new PageDTO<>((List<EntidadeDominio>) (List<?>) sub, total, size, page);
+            }
+        }
+
+        long total = entityManager.createQuery("SELECT COUNT(p) FROM Pedido p", Long.class).getSingleResult();
+        List<Pedido> sub = entityManager.createQuery("SELECT p FROM Pedido p ORDER BY p.id DESC", Pedido.class)
+                .setFirstResult(page * size)
+                .setMaxResults(size)
+                .getResultList();
+        return new PageDTO<>((List<EntidadeDominio>) (List<?>) sub, total, size, page);
     }
 }

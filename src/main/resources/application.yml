@@ -1,6 +1,8 @@
 spring:
   application:
     name: CeramicaCaramelo
+  config:
+    import: optional:classpath:application-local.yml
 
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/ceramica_caramelo
@@ -11,10 +13,10 @@ spring:
   jpa:
     hibernate:
       ddl-auto: validate # Vamos usar o Flyway para gerenciar as tabelas!
-    show-sql: true
+    show-sql: false
     properties:
       hibernate:
-        format_sql: true
+        format_sql: false
         dialect: org.hibernate.dialect.PostgreSQLDialect
 
   flyway:

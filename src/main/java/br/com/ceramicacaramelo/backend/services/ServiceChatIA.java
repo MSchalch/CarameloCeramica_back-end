@@ -3278,6 +3278,10 @@ public class ServiceChatIA {
 
         List<Map<String, Object>> perfisClientes = new ArrayList<>();
         for (Cliente c : clientes) {
+            if (c.getNome() != null && (c.getNome().startsWith("Cliente Teste Cypress") ||
+                    c.getNome().startsWith("Cliente Requisitos"))) {
+                continue;
+            }
             List<Peca> compradas = em.createQuery(
                     "SELECT DISTINCT ip.peca FROM ItemPedido ip WHERE ip.pedido.cliente.id = :cid AND ip.pedido.status <> 'CANCELADO'", Peca.class)
                     .setParameter("cid", c.getId())

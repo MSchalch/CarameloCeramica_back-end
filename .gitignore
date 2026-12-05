@@ -31,3 +31,7 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Credenciais Locais (nunca commitar chaves reais) ###
+.env
+src/main/resources/application-local.yml
